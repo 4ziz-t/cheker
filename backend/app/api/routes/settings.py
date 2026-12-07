@@ -97,9 +97,14 @@ async def update_integrations(data: IntegrationsUpdate, db: AsyncSession = Depen
     unknown = set(data.values) - set(integrations.FIELD_MAP)
     if unknown:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Неизвестные поля: {', '.join(sorted(unknown))}")
-    url = data.values.get("remnawave_url")
-    if url and not url.strip().startswith(("http://", "https://")):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "URL панели должен начинаться с http:// или https://")
+    for url_key in ("remnawave_url", "t800_url"):
+        url = data.values.get(url_key)
+        if url and not url.strip().startswith(("http://", "https://")):
+            label = "панели" if url_key == "remnawave_url" else "T-800"
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                f"URL {label} должен начинаться с http:// или https://",
+            )
     await integrations.update(db, data.values)
     errors.active.clear()  # после смены токенов ошибки перепроверятся заново
     scheduler.wake()
@@ -118,9 +123,11 @@ async def test_integration(group: str):
         if group == "telegram":
             n = await telegram.send_message("✅ <b>Тестовое уведомление</b>\nCheker на связи.")
             return {"ok": True, "message": f"Отправлено получателям: {n}"}
-        if group in ("latencylab", "bschek"):
+        if group in ("latencylab", "bschek", "t800"):
             msg = await all_checkers()[group](get_http()).status()
-            ok = bool(msg) and not msg.startswith(("Ошибка", "Ключ не задан", "Токен не задан", "Не удалось"))
+            ok = bool(msg) and not msg.startswith((
+                "Ошибка", "Ключ не задан", "Токен не задан", "Не удалось", "URL не задан",
+            ))
             return {"ok": ok, "message": msg or "—"}
     except (RemnawaveError, CloudflareError, telegram.TelegramError) as e:
         return {"ok": False, "message": str(e)}

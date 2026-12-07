@@ -328,7 +328,7 @@ function T800Details({ d }) {
       )}
       <div>
         <dt>Режим</dt>
-        <dd className="muted">только наблюдение</dd>
+        <dd className="muted">только наблюдение · в итог не входит</dd>
       </div>
     </dl>
   );

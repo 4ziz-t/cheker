@@ -6,7 +6,7 @@ import Spinner from './Spinner.jsx';
 import { useToast } from './Toast.jsx';
 
 // необязательные поля — без них интеграция всё равно считается настроенной
-const OPTIONAL = ['remnawave_api_key', 'cloudflare_account_id'];
+const OPTIONAL = ['remnawave_api_key', 'cloudflare_account_id', 't800_token'];
 
 const SOURCE_LABEL = {
   panel: { text: 'из панели', tone: 'ok' },

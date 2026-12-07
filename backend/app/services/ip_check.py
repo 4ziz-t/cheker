@@ -49,12 +49,22 @@ class AggregatedResult:
         }
 
 
+def _with_observation(names: list[str]) -> list[str]:
+    """Добавить observation-only источники (T-800 и т.п.) ко всем проверкам IP.
+
+    Они всегда запускаются вместе с обычными источниками, но в decide() не голосуют.
+    """
+    registry = all_checkers()
+    order = list(registry)
+    merged = list(dict.fromkeys([*names, *_observation_names()]))
+    return sorted((n for n in merged if n in registry), key=order.index)
+
+
 async def check_ip(
     ip: str, checker_names: list[str], port: int | None = None, options: dict[str, Any] | None = None
 ) -> AggregatedResult:
     registry = all_checkers()
-    order = list(registry)  # порядок источников: Red Atlas, Latency Lab, bschekbot
-    names = sorted((n for n in dict.fromkeys(checker_names) if n in registry), key=order.index)
+    names = _with_observation(list(checker_names))
     instances = [registry[n](get_http(), options) for n in names]
     if not instances:
         return AggregatedResult(ip, None, [CheckResult("none", None, error="Нет включённых источников проверки")])
@@ -75,10 +85,13 @@ class IPCheckCache:
         self._first = True
 
     async def get(self, ip: str, port: int | None = None, checkers: list[str] | None = None) -> AggregatedResult:
-        """checkers — свои источники для этого IP (выбраны на странице домена); None — общие."""
-        names = list(checkers) if checkers else list(self.checker_names)
+        """checkers — свои источники для этого IP (выбраны на странице домена); None — общие.
+
+        Observation-only (T-800) всегда добавляются поверх выбранных — только для наблюдения.
+        """
+        names = _with_observation(list(checkers) if checkers else list(self.checker_names))
         port = port or self.default_port
-        key = (ip, port, tuple(sorted(names)))
+        key = (ip, port, tuple(names))
         if key in self._cache:
             return self._cache[key]
         if not self._first and self.delay:
@@ -93,11 +106,15 @@ def aggregate_stored(ip: str, details: dict, names: list[str]) -> AggregatedResu
     """Итог по уже сохранённым ответам выбранных источников — без новых запросов.
 
     None — если по выбранным источникам ещё нет ответов.
+    Observation-only ответы в details сохраняются, но в голосование не входят (decide).
     """
     order = list(all_checkers())
+    # для пересчёта вердикта берём только «голосующие» имена; observation подтянется из details
+    # только если уже есть, но decide их отфильтрует
+    wanted = set(_with_observation(list(names)))
     results = [
         CheckResult(n, details[n].get("blocked"), error=details[n].get("error"))
-        for n in sorted(names, key=lambda x: order.index(x) if x in order else len(order))
+        for n in sorted(wanted, key=lambda x: order.index(x) if x in order else len(order))
         if isinstance(details.get(n), dict)
     ]
     if not results:
