@@ -40,7 +40,7 @@ FIELDS: list[Field] = [
     Field("t800_url", "URL API", "t800", secret=False,
           hint="Базовый URL вашего API, например https://t800.example.com (без /api/…)"),
     Field("t800_token", "API-ключ (X-Api-Key)", "t800",
-          hint="Ключ из API_KEY на стороне T-800; если ключ отключён — можно оставить пустым"),
+          hint="Ключ можно оставить пустым"),
 ]
 FIELD_MAP = {f.key: f for f in FIELDS}
 
