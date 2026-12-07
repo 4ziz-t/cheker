@@ -103,6 +103,7 @@ export const CHECKER_TITLES = {
   atlas: 'Red Atlas',
   latencylab: 'Latency Lab',
   bschek: 'bschekbot',
+  t800: 'T-800',
 };
 
 export const INVESTIGATION_STATUS = {
@@ -130,6 +131,15 @@ export function describeCheck(name, d) {
     if (d.ru_total) parts.push(`из России ${d.ru_ok}/${d.ru_total}`);
     if (d.registry_blocked) parts.push('есть пометка в реестре');
     return `${title}: ${parts.join(' · ') || (d.blocked ? 'в бане' : 'чисто')}`;
+  }
+  if (name === 't800') {
+    if (d.verdict) parts.push(d.verdict);
+    else if (d.conclusion) parts.push(String(d.conclusion).toLowerCase());
+    if (d.latency_ms != null) parts.push(`${d.latency_ms} мс`);
+    if (d.banner) parts.push(`banner: ${d.banner}`);
+    parts.push('наблюдение');
+    if (d.error) return `${title}: ошибка — ${d.error}`;
+    return `${title}: ${parts.join(' · ') || (d.blocked ? 'SSH недоступен' : 'SSH доступен')}`;
   }
   if (d.wire_ok === false) parts.push('по проводу недоступен');
   else if (d.wire_ok === true) parts.push('по проводу доступен');

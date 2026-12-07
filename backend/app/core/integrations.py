@@ -37,6 +37,10 @@ FIELDS: list[Field] = [
           hint="latencylab.ru → Профиль (вход через Telegram) → API-ключ"),
     Field("bschek_token", "API-ключ (bsk_live_…)", "bschek",
           hint="bsbord.com → Кабинет → API. Нужен тариф Bronze и выше"),
+    Field("t800_url", "URL API", "t800", secret=False,
+          hint="Базовый URL вашего API, например https://t800.example.com (без /api/…)"),
+    Field("t800_token", "API-ключ (X-Api-Key)", "t800",
+          hint="Ключ из API_KEY на стороне T-800; если ключ отключён — можно оставить пустым"),
 ]
 FIELD_MAP = {f.key: f for f in FIELDS}
 
@@ -46,6 +50,7 @@ GROUPS = {
     "telegram": "Telegram",
     "latencylab": "Latency Lab",
     "bschek": "bschekbot",
+    "t800": "T-800",
 }
 
 DB_PREFIX = "integration."
@@ -131,7 +136,7 @@ async def update(db: AsyncSession, patch: dict[str, str | None]) -> None:
         if key not in FIELD_MAP or value is None:
             continue
         value = value.strip()
-        if key == "remnawave_url":
+        if key in ("remnawave_url", "t800_url"):
             value = value.rstrip("/")
         row = await db.get(Setting, DB_PREFIX + key)
         if value:

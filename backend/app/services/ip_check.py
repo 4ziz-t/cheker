@@ -7,15 +7,21 @@ from app.checkers import CheckResult, all_checkers
 from app.core.http import get_http
 
 
+def _observation_names() -> set[str]:
+    return {name for name, cls in all_checkers().items() if getattr(cls, "observation_only", False)}
+
+
 def decide(results: list[CheckResult]) -> bool | None:
     """Итог по нескольким источникам — большинством голосов ответивших.
 
     Источники иногда ошибаются (например, один видит «бан», а сервер на деле работает),
     поэтому один голос «бан» против двух «доступен» баном не считается.
     Ничья — решает первый ответивший источник по порядку (Red Atlas, затем Latency Lab, bschekbot).
+    Observation-only источники (например T-800) в голосование не входят.
     None — никто не ответил.
     """
-    answered = [r for r in results if r.blocked is not None]
+    skip = _observation_names()
+    answered = [r for r in results if r.blocked is not None and r.checker not in skip]
     if not answered:
         return None
     banned = sum(1 for r in answered if r.blocked)

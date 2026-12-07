@@ -287,6 +287,53 @@ function BschekDetails({ d }) {
   );
 }
 
+function T800Details({ d }) {
+  return (
+    <dl className="src-grid">
+      {d.verdict && (
+        <div>
+          <dt>Вердикт</dt>
+          <dd>{d.verdict}</dd>
+        </div>
+      )}
+      {d.conclusion && (
+        <div>
+          <dt>conclusion</dt>
+          <dd className="mono">{d.conclusion}</dd>
+        </div>
+      )}
+      {d.status && (
+        <div>
+          <dt>status</dt>
+          <dd className="mono">{d.status}</dd>
+        </div>
+      )}
+      {d.port != null && (
+        <div>
+          <dt>Порт</dt>
+          <dd className="mono">{d.port}</dd>
+        </div>
+      )}
+      {d.latency_ms != null && (
+        <div>
+          <dt>Задержка</dt>
+          <dd>{d.latency_ms} мс</dd>
+        </div>
+      )}
+      {d.banner && (
+        <div>
+          <dt>Banner</dt>
+          <dd className="mono">{d.banner}</dd>
+        </div>
+      )}
+      <div>
+        <dt>Режим</dt>
+        <dd className="muted">только наблюдение</dd>
+      </div>
+    </dl>
+  );
+}
+
 /** Состояние одной кнопки проверки: busy / result / error */
 function useCheck() {
   const [busy, setBusy] = useState(false);
@@ -311,7 +358,10 @@ const SOURCES = [
   { key: 'atlas', title: 'Red Atlas', hint: '3 точки в РФ + Европа + реестр' },
   { key: 'latencylab', title: 'Latency Lab', hint: 'проверка с провода' },
   { key: 'bschek', title: 'bschekbot', hint: 'мобильные операторы, платно' },
+  { key: 't800', title: 'T-800', hint: 'SSH :22, только наблюдение' },
 ];
+/** Источники, которые показывают результат, но не участвуют в общем вердикте. */
+const OBSERVATION_ONLY = new Set(['t800']);
 const SOURCES_KEY = 'cheker.iptool.sources';
 
 function loadSources() {
@@ -328,7 +378,7 @@ function IpTool() {
   const [target, setTarget] = useState('');
   const [port, setPort] = useState('');
   const [sources, setSources] = useState(loadSources);
-  const checks = { atlas: useCheck(), latencylab: useCheck(), bschek: useCheck() };
+  const checks = { atlas: useCheck(), latencylab: useCheck(), bschek: useCheck(), t800: useCheck() };
 
   const [units, setUnits] = useState(null);
   const [unitsError, setUnitsError] = useState('');
@@ -380,13 +430,14 @@ function IpTool() {
     sources.filter(canRun).forEach(runOne);
   };
 
-  // общий итог по уже пришедшим ответам
+  // общий итог по уже пришедшим ответам (observation-only в голосование не входят)
   const done = SOURCES.map((src) => ({ ...src, r: checks[src.key].result })).filter((x) => x.r);
+  const voting = done.filter((x) => !OBSERVATION_ONLY.has(x.key));
   const first = done[0]?.r;
-  const banned = done.filter((x) => x.r.blocked === true);
-  const clean = done.filter((x) => x.r.blocked === false);
+  const banned = voting.filter((x) => x.r.blocked === true);
+  const clean = voting.filter((x) => x.r.blocked === false);
   // итог — большинством ответивших (как в автопроверках); ничья — по первому источнику в списке
-  const answered = done.filter((x) => x.r.blocked !== null && x.r.blocked !== undefined);
+  const answered = voting.filter((x) => x.r.blocked !== null && x.r.blocked !== undefined);
   const isBanned =
     banned.length !== clean.length ? banned.length > clean.length : answered[0]?.r.blocked === true;
   const names = (list) => list.map((x) => x.title).join(', ');
@@ -416,6 +467,7 @@ function IpTool() {
   const details = (key, result) => {
     if (key === 'atlas') return <AtlasResult d={result.details} />;
     if (key === 'latencylab') return <LatencyDetails d={result.details || {}} />;
+    if (key === 't800') return <T800Details d={result.details || {}} />;
     return <BschekDetails d={result.details || {}} />;
   };
 

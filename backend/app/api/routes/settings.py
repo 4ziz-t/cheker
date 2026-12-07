@@ -25,7 +25,12 @@ async def get_settings_(db: AsyncSession = Depends(get_db)):
         "values": await settings_service.get_all(db),
         "event_types": settings_service.EVENT_TYPES,
         "checkers": [
-            {"name": c.name, "title": c.title, "description": c.description}
+            {
+                "name": c.name,
+                "title": c.title,
+                "description": c.description,
+                "observation_only": bool(getattr(c, "observation_only", False)),
+            }
             for c in all_checkers().values()
         ],
     }

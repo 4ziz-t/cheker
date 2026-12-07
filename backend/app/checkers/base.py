@@ -30,6 +30,8 @@ class BaseChecker(ABC):
     description: str = ""
     #: включён ли источник по умолчанию при первом запуске
     enabled_by_default: bool = False
+    #: True — результат только для наблюдения, в голосование (decide) не входит
+    observation_only: bool = False
 
     def __init__(self, client: httpx.AsyncClient, options: dict[str, Any] | None = None):
         self.client = client
@@ -43,3 +45,4 @@ class BaseChecker(ABC):
     async def status(self) -> str | None:
         """Необязательно: короткая строка состояния для фронта (например, остаток кредитов)."""
         return None
+
