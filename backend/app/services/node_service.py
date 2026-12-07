@@ -186,6 +186,7 @@ async def _drop_foreign(db: AsyncSession, existing: dict[str, Node], remote_ids:
     if not foreign:
         _foreign_streak = 0
         return
+    foreign_addrs = {_addr(n.address) for n in foreign if _addr(n.address)}
     for n in foreign:
         existing.pop(n.uuid, None)
         _streak.pop(n.uuid, None)
@@ -194,6 +195,12 @@ async def _drop_foreign(db: AsyncSession, existing: dict[str, Node], remote_ids:
         tracker.forget(n.uuid)
         await db.delete(n)
     await db.commit()
+    if foreign_addrs:
+        await _delete_orphan_domains(
+            db, foreign_addrs,
+            reason="нода другой панели Remnawave убрана",
+            only_remnawave=True,
+        )
     names = ", ".join(n.name for n in foreign[:10]) + (" …" if len(foreign) > 10 else "")
     await record(db, "node_foreign", "Убраны ноды другой панели Remnawave",
                  f"Их нет в текущей панели ({_panel_host(panel)}): {names}", level="info", notify=False)
@@ -244,6 +251,58 @@ async def get_hidden(db: AsyncSession) -> list[str]:
     return list(await settings_service.get_state(db, HIDDEN_KEY, []))
 
 
+async def _delete_orphan_domains(
+    db: AsyncSession,
+    addresses: set[str],
+    *,
+    reason: str,
+    only_remnawave: bool = True,
+    ignore_after: bool = False,
+) -> list[str]:
+    """Удалить домены адресов, у которых не осталось активных (не disabled) нод.
+
+    only_remnawave — трогаем только домены, импортированные из Remnawave (ручные не трогаем).
+    ignore_after — пометить адрес в ignored, чтобы автоимпорт не вернул домен сразу.
+    """
+    deleted: list[str] = []
+    for raw in addresses:
+        addr = _addr(raw)
+        if not addr:
+            continue
+        # есть ли ещё включённая нода с этим адресом
+        others = (
+            await db.execute(
+                select(Node.uuid).where(
+                    Node.address.ilike(addr),
+                    Node.is_disabled.is_(False),
+                )
+            )
+        ).first()
+        if others is not None:
+            continue
+        domain = (
+            await db.execute(select(Domain).where(Domain.name == addr))
+        ).scalar_one_or_none()
+        if domain is None:
+            if ignore_after:
+                await domain_service.set_ignored(db, addr, True)
+            continue
+        if only_remnawave and domain.source != DomainSource.REMNAWAVE:
+            continue
+        deleted.append(domain.name)
+        await db.delete(domain)
+        if ignore_after:
+            await domain_service.set_ignored(db, addr, True)
+        await record(
+            db, "domain_changed", "Домен удалён вместе с нодой",
+            f"{domain.name} — {reason}",
+            domain=domain.name, notify=False,
+        )
+    if deleted:
+        await db.commit()
+    return deleted
+
+
 async def hide_node(db: AsyncSession, uuid: str) -> str | None:
     """Удаляет ноду из списка Cheker вместе с её доменом/IP. В Remnawave ничего не меняется.
 
@@ -256,7 +315,7 @@ async def hide_node(db: AsyncSession, uuid: str) -> str | None:
     hidden.add(uuid)
     await settings_service.set_state(db, HIDDEN_KEY, sorted(hidden))
 
-    address = (node.address or "").strip().lower().rstrip(".")
+    address = _addr(node.address)
     name = node.name
     await db.delete(node)
     tracker.forget(uuid)
@@ -265,18 +324,17 @@ async def hide_node(db: AsyncSession, uuid: str) -> str | None:
     _drop_handled.pop(uuid, None)
     await db.commit()
 
-    deleted_domain = None
+    deleted: list[str] = []
     if address:
-        # домен удаляем, только если его не использует другая нода из списка
-        others = (await db.execute(select(Node.uuid).where(Node.address.ilike(address)))).first()
-        domain = (await db.execute(select(Domain).where(Domain.name == address))).scalar_one_or_none()
-        if domain is not None and others is None:
-            deleted_domain = domain.name
-            await db.delete(domain)
-            await db.commit()
-        # чтобы автоимпорт не вернул домен, пока нода удалена
-        await domain_service.set_ignored(db, address, True)
+        # пока нода скрыта — не возвращаем домен автоимпортом
+        deleted = await _delete_orphan_domains(
+            db, {address},
+            reason="нода удалена из списка Cheker",
+            only_remnawave=False,  # как раньше: убираем домен адреса, если больше никто не ссылается
+            ignore_after=True,
+        )
 
+    deleted_domain = deleted[0] if deleted else None
     await record(db, "node_hidden", "Нода удалена из Cheker",
                  f"{name} ({address})" + (f", удалён домен/IP {deleted_domain}" if deleted_domain else "")
                  + ". В Remnawave ничего не менялось.", node=name, notify=False)
@@ -322,6 +380,7 @@ async def poll_nodes(sync: bool = False) -> int | None:
         notifications: list[tuple[str, Node]] = []
 
         new_addresses: set[str] = set()
+        disabled_addresses: set[str] = set()
         for rn in remote:
             n = existing.get(rn.uuid)
             is_new = n is None
@@ -332,6 +391,9 @@ async def poll_nodes(sync: bool = False) -> int | None:
             # новая нода или нода, которую снова включили в панели, — сразу проверяем её IP
             if (is_new or was_disabled) and not rn.is_disabled and _addr(rn.address):
                 new_addresses.add(_addr(rn.address))
+            # ноду только что отключили в панели — запомним адрес, домен уберём после commit
+            if not was_disabled and rn.is_disabled and _addr(rn.address):
+                disabled_addresses.add(_addr(rn.address))
 
             n.panel_url = panel
             n.position = rn.position
@@ -389,13 +451,37 @@ async def poll_nodes(sync: bool = False) -> int | None:
                     gone.append(uuid)
         elif existing:
             log.warning("Remnawave вернул пустой список нод — список в Cheker не трогаю")
+        gone_addresses: set[str] = set()
         for uuid in gone:
+            n = existing.get(uuid)
+            if n is not None and _addr(n.address):
+                gone_addresses.add(_addr(n.address))
             _missing.pop(uuid, None)
             _streak.pop(uuid, None)
             tracker.forget(uuid)
         if gone:
             await db.execute(delete(Node).where(Node.uuid.in_(gone)))
         await db.commit()
+
+        # домены из Remnawave удаляем, если у адреса не осталось включённых нод
+        # (удалённые/отключённые сейчас + уже «висящие» без ноды после прошлых опросов)
+        active_addrs = {
+            _addr(n.address)
+            for n in (await db.execute(select(Node).where(Node.is_disabled.is_(False)))).scalars().all()
+            if _addr(n.address)
+        }
+        remnawave_names = set(
+            (await db.execute(
+                select(Domain.name).where(Domain.source == DomainSource.REMNAWAVE)
+            )).scalars().all()
+        )
+        orphan_addrs = (gone_addresses | disabled_addresses | (remnawave_names - active_addrs))
+        if orphan_addrs:
+            await _delete_orphan_domains(
+                db, orphan_addrs,
+                reason="нода удалена или отключена в Remnawave",
+                only_remnawave=True,
+            )
 
         # отключённые в панели ноды в «Домены» не добавляем
         await _import_addresses(db, [rn for rn in remote if not rn.is_disabled])

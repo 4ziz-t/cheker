@@ -151,9 +151,14 @@ export default function Settings({ onLogout }) {
   }
 
   const toggleChecker = (name, on) => {
+    const metaItem = meta.checkers.find((c) => c.name === name);
+    // observation-only (T-800) всегда включён — только наблюдение, в итог не входит
+    if (metaItem?.observation_only) return;
     const list = new Set(form.enabled_checkers);
     if (on) list.add(name);
     else list.delete(name);
+    // observation-only всегда остаются в списке
+    meta.checkers.filter((c) => c.observation_only).forEach((c) => list.add(c.name));
     // сохраняем порядок из реестра
     set(
       'enabled_checkers',
@@ -371,12 +376,19 @@ export default function Settings({ onLogout }) {
 
           <div className="sources">
             {meta.checkers.map((c) => {
-              const enabled = form.enabled_checkers.includes(c.name);
+              const observation = !!c.observation_only;
+              const enabled = observation || form.enabled_checkers.includes(c.name);
               const Extra = SOURCE_SETTINGS[c.name];
               return (
                 <section key={c.name} className={`card panel source ${enabled ? 'is-on' : ''}`}>
                   <div className="source__head">
-                    <Toggle checked={enabled} onChange={(v) => toggleChecker(c.name, v)} label={c.title} />
+                    <Toggle
+                      checked={enabled}
+                      disabled={observation}
+                      onChange={(v) => toggleChecker(c.name, v)}
+                      label={c.title}
+                    />
+                    {observation && <span className="tag tag--muted">только наблюдение</span>}
                   </div>
                   <p className="field__hint">{c.description}</p>
                   {checkerStatus[c.name] && <p className="source__status">{checkerStatus[c.name]}</p>}

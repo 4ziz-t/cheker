@@ -30,7 +30,7 @@ class T800Checker(BaseChecker):
         "Личная SSH-проверка (порт 22) через ваш API. "
         "Пока только для наблюдения — в итог по источникам не входит"
     )
-    enabled_by_default = False
+    enabled_by_default = True
     observation_only = True
 
     @property

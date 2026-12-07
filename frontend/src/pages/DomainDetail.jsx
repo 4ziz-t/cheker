@@ -31,6 +31,7 @@ import '../styles/domains.css';
 function IpDetails({ ip, checkers, defaults, saving, onChange }) {
   const details = ip.details || {};
   const custom = Array.isArray(ip.checkers) && ip.checkers.length > 0;
+  const observation = new Set(checkers.filter((c) => c.observation_only).map((c) => c.name));
   const active = custom ? ip.checkers : defaults;
   // все известные источники + те, по которым есть старые ответы
   const names = [...checkers.map((c) => c.name)];
@@ -39,12 +40,14 @@ function IpDetails({ ip, checkers, defaults, saving, onChange }) {
   const title = (n) => checkers.find((c) => c.name === n)?.title || CHECKER_TITLES[n] || n;
 
   const toggle = (name, on) => {
+    if (observation.has(name)) return; // T-800 и др. — всегда, только наблюдение
     const next = on ? [...active, name] : active.filter((n) => n !== name);
-    if (!next.length) {
-      onChange(null, 'Оставьте хотя бы одну проверку');
+    const voting = next.filter((n) => !observation.has(n));
+    if (!voting.length) {
+      onChange(null, 'Оставьте хотя бы одну обычную проверку');
       return;
     }
-    const ordered = names.filter((n) => next.includes(n));
+    const ordered = names.filter((n) => next.includes(n) || observation.has(n));
     const same = ordered.length === defaults.length && ordered.every((n) => defaults.includes(n));
     onChange(same ? null : ordered);
   };
@@ -80,7 +83,8 @@ function IpDetails({ ip, checkers, defaults, saving, onChange }) {
       <div className="ip-checks__list">
         {names.map((name) => {
           const d = details[name];
-          const on = active.includes(name);
+          const isObs = observation.has(name);
+          const on = isObs || active.includes(name);
           const v = verdict(d);
           return (
             <label key={name} className={`ip-check ip-check--${v.tone} ${on ? 'is-on' : 'is-off'}`}>
@@ -88,7 +92,7 @@ function IpDetails({ ip, checkers, defaults, saving, onChange }) {
                 type="checkbox"
                 className="ip-check__input"
                 checked={on}
-                disabled={saving}
+                disabled={saving || isObs}
                 onChange={(e) => toggle(name, e.target.checked)}
               />
               <span className="ip-check__box" aria-hidden="true">
@@ -100,7 +104,8 @@ function IpDetails({ ip, checkers, defaults, saving, onChange }) {
                 <span className="ip-check__top">
                   <b className="ip-check__name">{title(name)}</b>
                   <span className={`ip-check__verdict ip-check__verdict--${v.tone}`}>{v.label}</span>
-                  {!on && <span className="ip-check__off">не учитывается</span>}
+                  {isObs && <span className="ip-check__off">только наблюдение</span>}
+                  {!on && !isObs && <span className="ip-check__off">не учитывается</span>}
                   {d?.stale && <span className="ip-check__stale">прошлая проверка</span>}
                 </span>
                 <span className="ip-check__text">

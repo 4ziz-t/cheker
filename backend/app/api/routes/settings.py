@@ -40,11 +40,20 @@ async def get_settings_(db: AsyncSession = Depends(get_db)):
 async def update_settings(data: SettingsUpdate, db: AsyncSession = Depends(get_db)):
     patch = data.model_dump(exclude_none=True)
     if "enabled_checkers" in patch:
-        unknown = set(patch["enabled_checkers"]) - set(all_checkers())
+        registry = all_checkers()
+        unknown = set(patch["enabled_checkers"]) - set(registry)
         if unknown:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Неизвестные источники: {', '.join(unknown)}")
-        if not patch["enabled_checkers"]:
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Нужен хотя бы один источник проверки")
+        # observation-only всегда остаются включёнными (только наблюдение, без голоса)
+        for name, cls in registry.items():
+            if getattr(cls, "observation_only", False) and name not in patch["enabled_checkers"]:
+                patch["enabled_checkers"].append(name)
+        voting = [n for n in patch["enabled_checkers"] if not getattr(registry.get(n), "observation_only", False)]
+        if not voting:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                "Нужен хотя бы один обычный источник проверки (T-800 только наблюдает)",
+            )
     if "notify" in patch:
         current = await settings_service.get(db, "notify")
         patch["notify"] = {**current, **{k: v for k, v in patch["notify"].items()
