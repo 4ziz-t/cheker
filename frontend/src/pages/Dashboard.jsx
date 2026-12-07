@@ -153,7 +153,7 @@ function HealthBanner({ data, running }) {
 /** Скорость нод: сейчас против нормы */
 function SpeedPanel({ speeds }) {
   return (
-    <section className="card panel">
+    <section className="card panel panel--dash">
       <div className="panel__head">
         <h2 className="panel__title">Скорость нод</h2>
         <Link to="/nodes" className="link-sm">
@@ -163,50 +163,52 @@ function SpeedPanel({ speeds }) {
       {speeds.length === 0 ? (
         <EmptyState title="Нод пока нет" text="Подключите Remnawave в «Настройки → Интеграции»" />
       ) : (
-        <ul className="speed-list">
-          {speeds.map((n) => {
-            const ratio = n.norm_bps && n.now_bps != null ? n.now_bps / n.norm_bps : null;
-            const tone = !n.online ? 'bad' : n.drop_since ? 'warn' : 'ok';
-            const row = (
-              <>
-                <span className={`dot dot--${tone === 'warn' ? 'warn' : tone}`} />
-                <span className="speed-list__name">
-                  {n.country_code && <span className="speed-list__cc">{n.country_code}</span>}
-                  {n.name}
-                </span>
-                <span className="speed-list__bar" title={n.norm_bps ? 'Заполнение — текущая скорость относительно нормы' : 'Норма ещё набирается'}>
-                  <span
-                    className={`speed-list__fill speed-list__fill--${tone}`}
-                    style={{ width: `${ratio == null ? 0 : Math.min(ratio, 1) * 100}%` }}
-                  />
-                </span>
-                <span className="speed-list__nums">
-                  {!n.online ? (
-                    <b className="text-bad">offline</b>
+        <div className="panel__body panel__body--scroll">
+          <ul className="speed-list">
+            {speeds.map((n) => {
+              const ratio = n.norm_bps && n.now_bps != null ? n.now_bps / n.norm_bps : null;
+              const tone = !n.online ? 'bad' : n.drop_since ? 'warn' : 'ok';
+              const row = (
+                <>
+                  <span className={`dot dot--${tone === 'warn' ? 'warn' : tone}`} />
+                  <span className="speed-list__name">
+                    {n.country_code && <span className="speed-list__cc">{n.country_code}</span>}
+                    {n.name}
+                  </span>
+                  <span className="speed-list__bar" title={n.norm_bps ? 'Заполнение — текущая скорость относительно нормы' : 'Норма ещё набирается'}>
+                    <span
+                      className={`speed-list__fill speed-list__fill--${tone}`}
+                      style={{ width: `${ratio == null ? 0 : Math.min(ratio, 1) * 100}%` }}
+                    />
+                  </span>
+                  <span className="speed-list__nums">
+                    {!n.online ? (
+                      <b className="text-bad">offline</b>
+                    ) : (
+                      <>
+                        <b>{n.now_bps == null ? '…' : formatSpeed(n.now_bps)}</b>
+                        <span className="muted small">
+                          {n.norm_bps == null ? 'норма набирается' : `норма ${formatSpeed(n.norm_bps)}`}
+                        </span>
+                      </>
+                    )}
+                  </span>
+                </>
+              );
+              return (
+                <li key={n.uuid}>
+                  {n.domain_id ? (
+                    <Link to={`/domains/${n.domain_id}`} className={`speed-list__row is-${tone}`} title="Открыть домен ноды">
+                      {row}
+                    </Link>
                   ) : (
-                    <>
-                      <b>{n.now_bps == null ? '…' : formatSpeed(n.now_bps)}</b>
-                      <span className="muted small">
-                        {n.norm_bps == null ? 'норма набирается' : `норма ${formatSpeed(n.norm_bps)}`}
-                      </span>
-                    </>
+                    <div className={`speed-list__row is-${tone}`}>{row}</div>
                   )}
-                </span>
-              </>
-            );
-            return (
-              <li key={n.uuid}>
-                {n.domain_id ? (
-                  <Link to={`/domains/${n.domain_id}`} className={`speed-list__row is-${tone}`} title="Открыть домен ноды">
-                    {row}
-                  </Link>
-                ) : (
-                  <div className={`speed-list__row is-${tone}`}>{row}</div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       )}
     </section>
   );
@@ -770,9 +772,11 @@ export default function Dashboard() {
             />
           </div>
 
-          <div className="dash-grid">
-            <section className="card panel">
-              <h2 className="panel__title">Требует внимания</h2>
+          <div className="dash-masonry">
+            <section className="card panel panel--dash">
+              <div className="panel__head">
+                <h2 className="panel__title">Требует внимания</h2>
+              </div>
               {data.nodes.offline.length === 0 && data.domains.problems.length === 0 ? (
                 <div className="all-good">
                   <IconCheck size={22} />
@@ -782,53 +786,53 @@ export default function Dashboard() {
                   </div>
                 </div>
               ) : (
-                <ul className="attention">
-                  {data.nodes.offline.map((n) => (
-                    <li key={n.uuid}>
-                      <Link to="/nodes" className="attention__item attention__item--bad">
-                        <span className="attention__icon">
-                          <IconServer size={18} />
-                        </span>
-                        <div className="attention__body">
-                          <span className="attention__name">{n.name}</span>
-                          <span className="attention__meta">
-                            Нода offline{n.since ? ` уже ${formatDuration(n.since)}` : ''}
-                            {n.message ? ` · ${n.message}` : ''}
-                          </span>
-                        </div>
-                        <IconChevronRight size={16} className="attention__chev" />
-                      </Link>
-                    </li>
-                  ))}
-                  {data.domains.problems.map((d) => {
-                    const tone = DOMAIN_STATUS[d.status]?.tone || 'muted';
-                    return (
-                      <li key={d.id}>
-                        <Link to={`/domains/${d.id}`} className={`attention__item attention__item--${tone}`}>
+                <div className="panel__body panel__body--scroll">
+                  <ul className="attention">
+                    {data.nodes.offline.map((n) => (
+                      <li key={n.uuid}>
+                        <Link to="/nodes" className="attention__item attention__item--bad">
                           <span className="attention__icon">
-                            <IconGlobe size={18} />
+                            <IconServer size={18} />
                           </span>
                           <div className="attention__body">
-                            <span className="attention__name mono">{d.name}</span>
+                            <span className="attention__name">{n.name}</span>
                             <span className="attention__meta">
-                              {DOMAIN_STATUS[d.status]?.label || d.status} · <span className="mono">{d.current_ip || 'нет IP'}</span>
-                              {d.message ? ` · ${d.message}` : ''}
+                              Нода offline{n.since ? ` уже ${formatDuration(n.since)}` : ''}
+                              {n.message ? ` · ${n.message}` : ''}
                             </span>
                           </div>
                           <IconChevronRight size={16} className="attention__chev" />
                         </Link>
                       </li>
-                    );
-                  })}
-                </ul>
+                    ))}
+                    {data.domains.problems.map((d) => {
+                      const tone = DOMAIN_STATUS[d.status]?.tone || 'muted';
+                      return (
+                        <li key={d.id}>
+                          <Link to={`/domains/${d.id}`} className={`attention__item attention__item--${tone}`}>
+                            <span className="attention__icon">
+                              <IconGlobe size={18} />
+                            </span>
+                            <div className="attention__body">
+                              <span className="attention__name mono">{d.name}</span>
+                              <span className="attention__meta">
+                                {DOMAIN_STATUS[d.status]?.label || d.status} · <span className="mono">{d.current_ip || 'нет IP'}</span>
+                                {d.message ? ` · ${d.message}` : ''}
+                              </span>
+                            </div>
+                            <IconChevronRight size={16} className="attention__chev" />
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
               )}
             </section>
 
             <SpeedPanel speeds={data.speeds} />
-          </div>
 
-          <div className="dash-grid">
-            <section className="card panel">
+            <section className="card panel panel--dash">
               <div className="panel__head">
                 <h2 className="panel__title">Проверки IP после падения скорости</h2>
               </div>
@@ -838,11 +842,13 @@ export default function Dashboard() {
                   text="Когда у ноды упадёт скорость, здесь появится проверка IP её домена"
                 />
               ) : (
-                <InvestigationList items={data.investigations.slice(0, 5)} onChanged={reload} />
+                <div className="panel__body panel__body--scroll">
+                  <InvestigationList items={data.investigations.slice(0, 12)} onChanged={reload} />
+                </div>
               )}
             </section>
 
-            <section className="card panel">
+            <section className="card panel panel--dash">
               <div className="panel__head">
                 <h2 className="panel__title">Последние события</h2>
                 <Link to="/events" className="link-sm">
@@ -852,11 +858,13 @@ export default function Dashboard() {
               {data.recent_events.length === 0 ? (
                 <EmptyState title="Событий пока нет" />
               ) : (
-                <ul className="event-list">
-                  {data.recent_events.slice(0, 8).map((e) => (
-                    <EventItem key={e.id} event={e} compact />
-                  ))}
-                </ul>
+                <div className="panel__body panel__body--scroll">
+                  <ul className="event-list">
+                    {data.recent_events.slice(0, 20).map((e) => (
+                      <EventItem key={e.id} event={e} compact />
+                    ))}
+                  </ul>
+                </div>
               )}
             </section>
           </div>
