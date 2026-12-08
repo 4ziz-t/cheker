@@ -190,6 +190,7 @@ async def _step(db: AsyncSession, inv: Investigation) -> None:
             dns_ip = await domain_service.resolve_dns(domain.name)
             if dns_ip:
                 domain.current_ip = dns_ip
+                domain_service.ensure_ip_in_pool(domain, dns_ip, front=True)
         ip = domain.name if domain.kind == DomainKind.IP else domain.current_ip
         if not ip:
             await _finish(db, inv, S.FAILED, "У домена нет текущего IP")

@@ -34,6 +34,27 @@ class DnsConflictError(Exception):
     pass
 
 
+def ensure_ip_in_pool(domain: Domain, ip: str, *, front: bool = True) -> DomainIP:
+    """Гарантирует, что IP есть в пуле домена. Если нет — добавляет (по умолчанию в начало).
+
+    Нужно, когда A-запись поменяли вне Cheker: current_ip обновляется, но без этого
+    новый адрес не попадал в список IP и проверялся «мимо» пула.
+    """
+    ip = (ip or "").strip()
+    for entry in domain.ips:
+        if entry.ip == ip:
+            return entry
+    if front:
+        for entry in domain.ips:
+            entry.position += 1
+        entry = DomainIP(ip=ip, position=0, domain_id=domain.id)
+        domain.ips.insert(0, entry)
+    else:
+        entry = DomainIP(ip=ip, position=len(domain.ips), domain_id=domain.id)
+        domain.ips.append(entry)
+    return entry
+
+
 @dataclass
 class CycleState:
     running: bool = False
@@ -68,6 +89,8 @@ async def sync_dns(db: AsyncSession, domain: Domain) -> None:
     domain.cf_record_id = records[0].id if records else None
     old_ip = domain.current_ip
     domain.current_ip = new_ip
+    if new_ip:
+        ensure_ip_in_pool(domain, new_ip, front=True)
     if old_ip and new_ip != old_ip:
         await record(
             db, "dns_changed", "A-запись изменена вне панели",
@@ -332,13 +355,16 @@ async def process_domain(
         dns_ip = await resolve_dns(domain.name)
         if dns_ip:
             domain.current_ip = dns_ip
+            # A-запись могли сменить у хостера — новый IP сразу в пул, иначе он только
+            # в «Текущий IP» и не участвует в проверках/автосмене
+            ensure_ip_in_pool(domain, dns_ip, front=True)
         if not domain.current_ip:
             await _set_status(db, domain, DomainStatus.NO_RECORD, "Домен не резолвится — нет текущего IP")
             return
 
         # пустой список — добавляем текущий IP домена, чтобы было что проверять
         if not domain.ips:
-            domain.ips = [DomainIP(ip=domain.current_ip, position=0)]
+            ensure_ip_in_pool(domain, domain.current_ip, front=True)
             await db.commit()
             await db.refresh(domain)
 
@@ -366,8 +392,7 @@ async def process_domain(
             await handle_current_banned(db, domain, cache, auto)
         elif res.blocked is False:
             domain.no_ips_alerted = False
-            msg = "" if current_entry else "Текущий IP не из списка домена"
-            await _set_status(db, domain, DomainStatus.OK, msg)
+            await _set_status(db, domain, DomainStatus.OK, "")
         else:
             await _set_status(db, domain, DomainStatus.ERROR,
                               f"Не удалось проверить IP: {'; '.join(res.errors) or '—'}")
@@ -625,11 +650,7 @@ async def refresh_dns(db: AsyncSession) -> list[tuple[Domain, str | None, str]]:
             if ip == old:
                 continue
             d.current_ip = ip
-            if not any(e.ip == ip for e in d.ips):
-                # нового адреса нет в списке — добавляем его в начало, остальные сдвигаем
-                for e in d.ips:
-                    e.position += 1
-                d.ips.append(DomainIP(ip=ip, position=0))
+            ensure_ip_in_pool(d, ip, front=True)
             await db.commit()
             changed.append((d, old, ip))
             await record(
