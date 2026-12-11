@@ -10,8 +10,10 @@ import {
   IconArrowLeft,
   IconDown,
   IconEdit,
+  IconEye,
   IconPlus,
   IconRefresh,
+  IconScan,
   IconSwap,
   IconTrash,
   IconUp,
@@ -29,6 +31,24 @@ import '../styles/domains.css';
  * Ответы источников по IP. Галочкой выбирается, какие проверки решают судьбу именно этого IP
  * (например, если один источник ошибочно видит бан, а сервер на деле работает).
  */
+/** Строка переключателя: иконка, название, переключатель справа. child — вложенная (под родительской). */
+function SwitchRow({ icon: Icon, label, checked, disabled, onChange, child }) {
+  return (
+    <label className={`switch-row ${child ? 'switch-row--child' : ''} ${checked ? 'is-on' : ''} ${disabled ? 'is-disabled' : ''}`}>
+      <span className="switch-row__icon">
+        <Icon size={17} />
+      </span>
+      <span className="switch-row__label">{label}</span>
+      <span className="toggle">
+        <input type="checkbox" checked={!!checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+        <span className="toggle__track">
+          <span className="toggle__thumb" />
+        </span>
+      </span>
+    </label>
+  );
+}
+
 function IpDetails({ ip, checkers, defaults, saving, onChange }) {
   const details = ip.details || {};
   const custom = Array.isArray(ip.checkers) && ip.checkers.length > 0;
@@ -495,15 +515,20 @@ export default function DomainDetail() {
             </div>
           </dl>
           <div className="summary__toggles">
-            <Toggle
-              checked={domain.enabled}
-              disabled={busy}
-              onChange={(v) => run(() => domainsApi.update(domain.id, { enabled: v }), v ? 'Мониторинг включён' : 'Мониторинг выключен')}
-              label="Мониторинг"
-              hint="Проверять домен по расписанию"
-            />
-            <div className="summary__subtoggle">
-              <Toggle
+            <div className="switch-group">
+              <SwitchRow
+                icon={IconEye}
+                label="Мониторинг"
+                checked={domain.enabled}
+                disabled={busy}
+                onChange={(v) =>
+                  run(() => domainsApi.update(domain.id, { enabled: v }), v ? 'Мониторинг включён' : 'Мониторинг выключен')
+                }
+              />
+              <SwitchRow
+                child
+                icon={IconScan}
+                label="Проверка IP"
                 checked={domain.enabled && domain.ip_check_enabled}
                 disabled={busy || !domain.enabled}
                 onChange={(v) =>
@@ -511,12 +536,6 @@ export default function DomainDetail() {
                     () => domainsApi.update(domain.id, { ip_check_enabled: v }),
                     v ? 'Проверка IP включена' : 'Проверка IP выключена',
                   )
-                }
-                label="Проверка IP"
-                hint={
-                  domain.ip_check_enabled
-                    ? 'Проверять IP домена: при падении скорости, по расписанию, через T-800 и кнопками'
-                    : 'Выключено: IP нигде не проверяются, при падении скорости приходит только уведомление'
                 }
               />
             </div>
