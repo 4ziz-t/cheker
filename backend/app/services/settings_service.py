@@ -56,6 +56,7 @@ DEFAULTS: dict[str, Any] = {
     "bschek_units": [],                # единицы bschekbot: оператор|округ|БС; пусто — выберите в настройках
     "bschek_dpi": "off",               # off — только без Белого списка
     "bschek_fail_percent": 50,
+    "t800_fail_percent": 100,          # T-800: бан, если SSH не открывается из стольких % ваших локаций
     "enabled_checkers": None,          # None → default_enabled() из реестра
     "checker_delay_ms": 1000,
     # --- уведомления и прочее ---
@@ -93,7 +94,7 @@ async def get_all(db: AsyncSession) -> dict[str, Any]:
     registered = all_checkers()
     enabled = [n for n in (result["enabled_checkers"] or []) if n in registered]
     enabled = enabled or default_enabled()
-    # observation-only (T-800 и т.п.) всегда в списке: запускаются при проверках IP,
+    # observation-only всегда в списке: запускаются при проверках IP,
     # но в голосование не входят (см. ip_check.decide)
     order = list(registered)
     for name, cls in registered.items():

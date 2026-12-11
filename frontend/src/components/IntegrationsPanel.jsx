@@ -6,7 +6,21 @@ import Spinner from './Spinner.jsx';
 import { useToast } from './Toast.jsx';
 
 // необязательные поля — без них интеграция всё равно считается настроенной
-const OPTIONAL = ['remnawave_api_key', 'cloudflare_account_id', 't800_token'];
+const OPTIONAL = ['remnawave_api_key', 'cloudflare_account_id'];
+
+// T-800: подгруппы-локации. Европа встроена (этот сервер), 1 и 2 — ваши серверы с check-ip
+const SECTIONS = {
+  t800: {
+    '1': { badge: 'LOC 1', title: 'Локация 1' },
+    '2': { badge: 'LOC 2', title: 'Локация 2' },
+  },
+};
+
+/** Настроена ли интеграция: для T-800 — хотя бы одна локация с URL. */
+function isConfigured(group, fields) {
+  if (group === 't800') return fields.some((f) => f.key.endsWith('url') && f.is_set);
+  return fields.every((f) => f.is_set || OPTIONAL.includes(f.key));
+}
 
 const SOURCE_LABEL = {
   panel: { text: 'из панели', tone: 'ok' },
@@ -20,7 +34,8 @@ function IntegrationCard({ group, title, fields, onSaved }) {
   const [busy, setBusy] = useState(false);
   const [test, setTest] = useState(null); // {ok, message} | 'loading'
 
-  const configured = fields.every((f) => f.is_set || OPTIONAL.includes(f.key));
+  const configured = isConfigured(group, fields);
+  const sections = SECTIONS[group];
   const dirty = Object.values(draft).some((v) => v !== undefined);
 
   const save = async (values) => {
@@ -47,50 +62,82 @@ function IntegrationCard({ group, title, fields, onSaved }) {
     }
   };
 
+  const renderField = (f) => {
+    const src = SOURCE_LABEL[f.source];
+    const value = draft[f.key];
+    return (
+      <label key={f.key} className="field">
+        <span className="field__label integration__label">
+          {f.title}
+          <span className={`integration__src text-${src.tone}`}>{src.text}</span>
+        </span>
+        <div className="integration__row">
+          <input
+            className="input mono"
+            type={f.secret ? 'password' : 'text'}
+            autoComplete="off"
+            spellCheck={false}
+            placeholder={f.secret ? (f.is_set ? `${f.value} — введите новый, чтобы заменить` : 'не задан') : f.hint}
+            value={value ?? (f.secret ? '' : f.value)}
+            onChange={(e) => setDraft((d) => ({ ...d, [f.key]: e.target.value }))}
+          />
+          {f.source === 'panel' && (
+            <button
+              type="button"
+              className="icon-btn icon-btn--danger"
+              title="Удалить значение из панели (вернуться к .env)"
+              disabled={busy}
+              onClick={() => save({ [f.key]: '' })}
+            >
+              <IconX size={18} />
+            </button>
+          )}
+        </div>
+        {f.hint && f.secret && <span className="field__hint">{f.hint}</span>}
+      </label>
+    );
+  };
+
   return (
-    <section className="card panel integration">
+    <section className={`card panel integration ${sections ? 'integration--wide' : ''}`}>
       <div className="panel__head">
         <h2 className="panel__title">{title}</h2>
         {configured ? <Badge tone="ok">Настроено</Badge> : <Badge tone="warn">Не настроено</Badge>}
       </div>
 
-      <div className="form">
-        {fields.map((f) => {
-          const src = SOURCE_LABEL[f.source];
-          const value = draft[f.key];
-          return (
-            <label key={f.key} className="field">
-              <span className="field__label integration__label">
-                {f.title}
-                <span className={`integration__src text-${src.tone}`}>{src.text}</span>
-              </span>
-              <div className="integration__row">
-                <input
-                  className="input mono"
-                  type={f.secret ? 'password' : 'text'}
-                  autoComplete="off"
-                  spellCheck={false}
-                  placeholder={f.secret ? (f.is_set ? `${f.value} — введите новый, чтобы заменить` : 'не задан') : f.hint}
-                  value={value ?? (f.secret ? '' : f.value)}
-                  onChange={(e) => setDraft((d) => ({ ...d, [f.key]: e.target.value }))}
-                />
-                {f.source === 'panel' && (
-                  <button
-                    type="button"
-                    className="icon-btn icon-btn--danger"
-                    title="Удалить значение из панели (вернуться к .env)"
-                    disabled={busy}
-                    onClick={() => save({ [f.key]: '' })}
-                  >
-                    <IconX size={18} />
-                  </button>
-                )}
+      {sections ? (
+        <div className="loc-list">
+          <div className="loc loc--builtin">
+            <div className="loc__head">
+              <span className="loc__badge loc__badge--eu">EU</span>
+              <b className="loc__title">Европа</b>
+              <span className="loc__state loc__state--ok">встроена</span>
+            </div>
+            <p className="field__hint">
+              Контрольная точка — проверка идёт прямо с этого сервера. Если отсюда SSH отвечает, а из ваших локаций
+              нет — IP в бане.
+            </p>
+          </div>
+          {Object.entries(sections).map(([key, sec]) => {
+            const list = fields.filter((f) => f.section === key);
+            const nameField = list.find((f) => !f.key.endsWith('url') && !f.secret);
+            const name = (draft[nameField?.key] ?? nameField?.value) || sec.title;
+            const on = list.some((f) => f.key.endsWith('url') && f.is_set);
+            return (
+              <div key={key} className={`loc ${on ? 'is-on' : ''}`}>
+                <div className="loc__head">
+                  <span className="loc__badge">{sec.badge}</span>
+                  <b className="loc__title">{name}</b>
+                  <span className={`loc__state ${on ? 'loc__state--ok' : ''}`}>{on ? 'подключена' : 'не задана'}</span>
+                </div>
+                <div className="form">{list.map(renderField)}</div>
               </div>
-              {f.hint && f.secret && <span className="field__hint">{f.hint}</span>}
-            </label>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="form">{fields.map(renderField)}</div>
+      )}
 
       {test && test !== 'loading' && (
         <div className={`alert ${test.ok ? 'alert--ok' : 'alert--bad'}`}>

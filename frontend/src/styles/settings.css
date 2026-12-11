@@ -176,6 +176,80 @@
   margin-top: auto;
 }
 
+/* ---------- T-800: локации ---------- */
+.integration--wide {
+  grid-column: 1 / -1;
+}
+
+.loc-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px;
+}
+
+.loc {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+  transition: border-color 0.2s var(--ease), background 0.2s var(--ease);
+}
+.loc.is-on,
+.loc--builtin {
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--ok) 45%, var(--border));
+  background: color-mix(in srgb, var(--ok) 5%, var(--bg-elev));
+}
+.loc--builtin {
+  border-color: color-mix(in srgb, var(--info) 45%, var(--border));
+  background: color-mix(in srgb, var(--info) 6%, var(--bg-elev));
+}
+
+.loc__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.loc__badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 40px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--surface-3);
+  color: var(--text-2);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+.loc__badge--eu {
+  background: var(--info-soft);
+  color: var(--info);
+}
+.loc__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.loc__state {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.loc__state--ok {
+  color: var(--ok);
+}
+.loc .form {
+  gap: 10px;
+}
+
 .city-chips {
   display: flex;
   flex-wrap: wrap;
@@ -286,4 +360,37 @@
   .savebar__actions .btn {
     flex: 1;
   }
+}
+
+/* выбор одного из вариантов карточками */
+.seg-choice {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px;
+}
+.seg-choice__item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px;
+  text-align: left;
+  font: inherit;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+  cursor: pointer;
+  transition: border-color 0.15s var(--ease), background 0.15s var(--ease);
+}
+.seg-choice__item span {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.seg-choice__item:hover {
+  border-color: var(--border-strong);
+}
+.seg-choice__item.is-on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }

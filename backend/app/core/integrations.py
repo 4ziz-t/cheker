@@ -19,6 +19,7 @@ class Field:
     group: str
     secret: bool = True
     hint: str = ""
+    section: str = ""   # подгруппа внутри карточки (например, локация T-800)
 
 
 FIELDS: list[Field] = [
@@ -37,11 +38,20 @@ FIELDS: list[Field] = [
           hint="latencylab.ru → Профиль (вход через Telegram) → API-ключ"),
     Field("bschek_token", "API-ключ (bsk_live_…)", "bschek",
           hint="bsbord.com → Кабинет → API. Нужен тариф Bronze и выше"),
+    Field("t800_name", "Название", "t800", secret=False, hint="Например: Москва · МТС", section="1"),
     Field("t800_url", "URL API", "t800", secret=False,
-          hint="Базовый URL вашего API, например https://t800.example.com (без /api/…)"),
+          hint="https://ru1.example.com — сервер с check-ip, без /api/…", section="1"),
     Field("t800_token", "API-ключ (X-Api-Key)", "t800",
-          hint="Ключ можно оставить пустым"),
+          hint="API_KEY из .env check-ip; пусто — если ключ там выключен", section="1"),
+    Field("t800_2_name", "Название", "t800", secret=False, hint="Например: Петербург · Ростелеком", section="2"),
+    Field("t800_2_url", "URL API", "t800", secret=False,
+          hint="https://ru2.example.com — сервер с check-ip, без /api/…", section="2"),
+    Field("t800_2_token", "API-ключ (X-Api-Key)", "t800",
+          hint="API_KEY из .env check-ip; пусто — если ключ там выключен", section="2"),
 ]
+
+# URL-поля: обрезаем «/» в конце и проверяем схему
+URL_FIELDS = {"remnawave_url": "панели", "t800_url": "T-800 (локация 1)", "t800_2_url": "T-800 (локация 2)"}
 FIELD_MAP = {f.key: f for f in FIELDS}
 
 GROUPS = {
@@ -105,6 +115,7 @@ def public_view() -> list[dict]:
             "group": f.group,
             "secret": f.secret,
             "hint": f.hint,
+            "section": f.section,
             "value": mask(value) if f.secret else value,
             "is_set": bool(value),
             "source": source(f.key),
@@ -136,7 +147,7 @@ async def update(db: AsyncSession, patch: dict[str, str | None]) -> None:
         if key not in FIELD_MAP or value is None:
             continue
         value = value.strip()
-        if key in ("remnawave_url", "t800_url"):
+        if key in URL_FIELDS:
             value = value.rstrip("/")
         row = await db.get(Setting, DB_PREFIX + key)
         if value:

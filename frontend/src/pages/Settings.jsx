@@ -6,6 +6,7 @@ import IntegrationsPanel from '../components/IntegrationsPanel.jsx';
 import AtlasSettings from '../components/AtlasSettings.jsx';
 import LatencyLabSettings from '../components/LatencyLabSettings.jsx';
 import BschekSettings from '../components/BschekSettings.jsx';
+import T800Settings from '../components/T800Settings.jsx';
 import PageHeader, { ErrorBox } from '../components/PageHeader.jsx';
 import Spinner from '../components/Spinner.jsx';
 import { useToast } from '../components/Toast.jsx';
@@ -25,6 +26,7 @@ const SOURCE_SETTINGS = {
   atlas: AtlasSettings,
   latencylab: LatencyLabSettings,
   bschek: BschekSettings,
+  t800: T800Settings,
 };
 
 function NumberField({ label, hint, value, onChange, min, max, suffix }) {
@@ -152,7 +154,7 @@ export default function Settings({ onLogout }) {
 
   const toggleChecker = (name, on) => {
     const metaItem = meta.checkers.find((c) => c.name === name);
-    // observation-only (T-800) всегда включён — только наблюдение, в итог не входит
+    // observation-only источники всегда включены — только наблюдение, в итог не входят
     if (metaItem?.observation_only) return;
     const list = new Set(form.enabled_checkers);
     if (on) list.add(name);

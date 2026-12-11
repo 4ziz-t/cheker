@@ -52,7 +52,7 @@ async def update_settings(data: SettingsUpdate, db: AsyncSession = Depends(get_d
         if not voting:
             raise HTTPException(
                 status.HTTP_400_BAD_REQUEST,
-                "Нужен хотя бы один обычный источник проверки (T-800 только наблюдает)",
+                "Нужен хотя бы один обычный источник проверки",
             )
     if "notify" in patch:
         current = await settings_service.get(db, "notify")
@@ -106,10 +106,9 @@ async def update_integrations(data: IntegrationsUpdate, db: AsyncSession = Depen
     unknown = set(data.values) - set(integrations.FIELD_MAP)
     if unknown:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Неизвестные поля: {', '.join(sorted(unknown))}")
-    for url_key in ("remnawave_url", "t800_url"):
+    for url_key, label in integrations.URL_FIELDS.items():
         url = data.values.get(url_key)
         if url and not url.strip().startswith(("http://", "https://")):
-            label = "панели" if url_key == "remnawave_url" else "T-800"
             raise HTTPException(
                 status.HTTP_400_BAD_REQUEST,
                 f"URL {label} должен начинаться с http:// или https://",
@@ -135,7 +134,7 @@ async def test_integration(group: str):
         if group in ("latencylab", "bschek", "t800"):
             msg = await all_checkers()[group](get_http()).status()
             ok = bool(msg) and not msg.startswith((
-                "Ошибка", "Ключ не задан", "Токен не задан", "Не удалось", "URL не задан",
+                "Ошибка", "Ключ не задан", "Токен не задан", "Не удалось", "URL не задан", "Локации не заданы",
             ))
             return {"ok": ok, "message": msg or "—"}
     except (RemnawaveError, CloudflareError, telegram.TelegramError) as e:

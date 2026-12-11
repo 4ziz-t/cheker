@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { dashboardApi, settingsApi } from '../api/index.js';
 import Badge, { DomainStatusBadge } from '../components/Badge.jsx';
 import AtlasResult from '../components/AtlasResult.jsx';
+import T800Result from '../components/T800Result.jsx';
 import BschekOperatorPicker, { countCovered } from '../components/BschekOperatorPicker.jsx';
 import EventItem from '../components/EventItem.jsx';
 import InvestigationList from '../components/InvestigationList.jsx';
@@ -289,53 +290,6 @@ function BschekDetails({ d }) {
   );
 }
 
-function T800Details({ d }) {
-  return (
-    <dl className="src-grid">
-      {d.verdict && (
-        <div>
-          <dt>Вердикт</dt>
-          <dd>{d.verdict}</dd>
-        </div>
-      )}
-      {d.conclusion && (
-        <div>
-          <dt>conclusion</dt>
-          <dd className="mono">{d.conclusion}</dd>
-        </div>
-      )}
-      {d.status && (
-        <div>
-          <dt>status</dt>
-          <dd className="mono">{d.status}</dd>
-        </div>
-      )}
-      {d.port != null && (
-        <div>
-          <dt>Порт</dt>
-          <dd className="mono">{d.port}</dd>
-        </div>
-      )}
-      {d.latency_ms != null && (
-        <div>
-          <dt>Задержка</dt>
-          <dd>{d.latency_ms} мс</dd>
-        </div>
-      )}
-      {d.banner && (
-        <div>
-          <dt>Banner</dt>
-          <dd className="mono">{d.banner}</dd>
-        </div>
-      )}
-      <div>
-        <dt>Режим</dt>
-        <dd className="muted">только наблюдение · в итог не входит</dd>
-      </div>
-    </dl>
-  );
-}
-
 /** Состояние одной кнопки проверки: busy / result / error */
 function useCheck() {
   const [busy, setBusy] = useState(false);
@@ -360,10 +314,10 @@ const SOURCES = [
   { key: 'atlas', title: 'Red Atlas', hint: '3 точки в РФ + Европа + реестр' },
   { key: 'latencylab', title: 'Latency Lab', hint: 'проверка с провода' },
   { key: 'bschek', title: 'bschekbot', hint: 'мобильные операторы, платно' },
-  { key: 't800', title: 'T-800', hint: 'SSH :22, только наблюдение' },
+  { key: 't800', title: 'T-800', hint: 'SSH :22 · 2 локации + Европа' },
 ];
 /** Источники, которые показывают результат, но не участвуют в общем вердикте. */
-const OBSERVATION_ONLY = new Set(['t800']);
+const OBSERVATION_ONLY = new Set();
 const SOURCES_KEY = 'cheker.iptool.sources';
 
 function loadSources() {
@@ -469,7 +423,7 @@ function IpTool() {
   const details = (key, result) => {
     if (key === 'atlas') return <AtlasResult d={result.details} />;
     if (key === 'latencylab') return <LatencyDetails d={result.details || {}} />;
-    if (key === 't800') return <T800Details d={result.details || {}} />;
+    if (key === 't800') return <T800Result d={result.details} />;
     return <BschekDetails d={result.details || {}} />;
   };
 

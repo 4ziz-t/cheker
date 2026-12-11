@@ -133,13 +133,14 @@ export function describeCheck(name, d) {
     return `${title}: ${parts.join(' · ') || (d.blocked ? 'в бане' : 'чисто')}`;
   }
   if (name === 't800') {
-    if (d.verdict) parts.push(d.verdict);
-    else if (d.conclusion) parts.push(String(d.conclusion).toLowerCase());
-    if (d.latency_ms != null) parts.push(`${d.latency_ms} мс`);
-    if (d.banner) parts.push(`banner: ${d.banner}`);
-    parts.push('наблюдение');
     if (d.error) return `${title}: ошибка — ${d.error}`;
-    return `${title}: ${parts.join(' · ') || (d.blocked ? 'SSH недоступен' : 'SSH доступен')}`;
+    const points = Array.isArray(d.points) ? d.points : [];
+    if (!points.length) return `${title}: ${d.verdict || (d.blocked ? 'в бане' : 'не в бане')}`;
+    const mark = (p) => (p.state === 'ok' ? '✓' : p.state === 'fail' ? '✗' : '—');
+    parts.push(d.blocked ? 'в бане' : 'не в бане');
+    parts.push(points.map((p) => `${p.name} ${mark(p)}`).join(', '));
+    parts.push('SSH :22');
+    return `${title}: ${parts.join(' · ')}`;
   }
   if (d.wire_ok === false) parts.push('по проводу недоступен');
   else if (d.wire_ok === true) parts.push('по проводу доступен');

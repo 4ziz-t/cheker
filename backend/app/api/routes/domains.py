@@ -24,6 +24,10 @@ from app.services.events import record
 
 router = APIRouter(prefix="/domains", tags=["domains"])
 
+# есть ли домен в Cloudflare: {domain_id: (monotonic, {"available", "reason"})}, кэш 10 минут
+_cf_cache: dict[int, tuple[float, dict]] = {}
+CF_CACHE_SEC = 600
+
 
 async def _nodes_by_address(db: AsyncSession) -> dict[str, list[str]]:
     result: dict[str, list[str]] = {}
@@ -32,9 +36,22 @@ async def _nodes_by_address(db: AsyncSession) -> dict[str, list[str]]:
     return result
 
 
+def _cf_known(domain: Domain) -> bool | None:
+    """Есть ли домен в Cloudflare, если это уже известно (без запросов к API)."""
+    if domain.kind == DomainKind.IP or not integrations.cloudflare_configured():
+        return False
+    hit = _cf_cache.get(domain.id)
+    if hit and time.monotonic() - hit[0] < CF_CACHE_SEC:
+        return bool(hit[1]["available"])
+    if domain.cf_zone_id:
+        return True
+    return None
+
+
 def _out(domain: Domain, nodes: dict[str, list[str]]) -> DomainOut:
     out = DomainOut.model_validate(domain)
     out.nodes = nodes.get(domain.name, [])
+    out.cf_available = _cf_known(domain)
     return out
 
 
@@ -99,10 +116,6 @@ async def create_domain(data: DomainCreate, db: AsyncSession = Depends(get_db)):
 @router.get("/{domain_id}", response_model=DomainOut)
 async def get_domain(domain_id: int, db: AsyncSession = Depends(get_db)):
     return _out(await _get(db, domain_id), await _nodes_by_address(db))
-
-
-_cf_cache: dict[int, tuple[float, dict]] = {}
-CF_CACHE_SEC = 600
 
 
 @router.get("/{domain_id}/cloudflare")

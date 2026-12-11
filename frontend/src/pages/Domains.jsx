@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { domainsApi } from '../api/index.js';
 import AddDomainModal from '../components/AddDomainModal.jsx';
@@ -55,6 +55,36 @@ export default function Domains() {
       return true;
     });
   }, [data, query, filter, only]);
+
+  // есть ли домен в Cloudflare: сервер отдаёт, если уже знает; остальное узнаём по одному (кэш 10 мин)
+  const [cfMap, setCfMap] = useState({});
+  const cfAsked = useRef(new Set());
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const cfState = (d) => (d.cf_available != null ? d.cf_available : (cfMap[d.id] ?? null));
+  useEffect(() => {
+    const unknown = (data || []).filter(
+      (d) => d.kind !== 'ip' && d.ips.length > 1 && d.cf_available == null && !cfAsked.current.has(d.id),
+    );
+    unknown.forEach((d) => cfAsked.current.add(d.id));
+    (async () => {
+      for (const d of unknown) {
+        let available = false;
+        try {
+          available = !!(await domainsApi.cloudflare(d.id)).available;
+        } catch {
+          available = false;
+        }
+        if (!mounted.current) return;
+        setCfMap((m) => ({ ...m, [d.id]: available }));
+      }
+    })();
+  }, [data]);
 
   const toggleAuto = async (domain, value) => {
     try {
@@ -217,6 +247,16 @@ export default function Domains() {
                   >
                     {d.kind === 'ip' ? (
                       <span className="muted small">Только мониторинг</span>
+                    ) : d.ips.length < 2 ? (
+                      <span className="muted small" title="Менять не на что — добавьте запасной IP">
+                        Один IP
+                      </span>
+                    ) : cfState(d) === false ? (
+                      <span className="muted small" title="Домена нет в Cloudflare — A-запись сменить нечем">
+                        Нет в Cloudflare
+                      </span>
+                    ) : cfState(d) === null ? (
+                      <Spinner size={14} />
                     ) : (
                       <Toggle checked={d.auto_switch} onChange={(v) => toggleAuto(d, v)} label="" />
                     )}

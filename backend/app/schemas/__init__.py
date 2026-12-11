@@ -105,6 +105,8 @@ class DomainOut(ORM):
     created_at: UTCDatetime
     ips: list[DomainIPOut]
     nodes: list[str] = []
+    # есть ли домен в Cloudflare: True/False — известно, None — ещё не проверяли
+    cf_available: bool | None = None
 
 
 class DomainCreate(BaseModel):
@@ -266,6 +268,7 @@ class SettingsUpdate(BaseModel):
     bschek_units: list[str] | None = None
     bschek_dpi: str | None = Field(None, pattern=r"^(on|off|any)$")
     bschek_fail_percent: int | None = Field(None, ge=1, le=100)
+    t800_fail_percent: int | None = Field(None, ge=1, le=100)
     enabled_checkers: list[str] | None = None
     checker_delay_ms: int | None = Field(None, ge=0, le=60000)
     daily_summary_enabled: bool | None = None

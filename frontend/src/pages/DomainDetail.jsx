@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { domainsApi, eventsApi, investigationsApi, settingsApi } from '../api/index.js';
 import AtlasResult from '../components/AtlasResult.jsx';
+import T800Result from '../components/T800Result.jsx';
 import Badge, { DomainStatusBadge } from '../components/Badge.jsx';
 import EventItem from '../components/EventItem.jsx';
 import InvestigationList from '../components/InvestigationList.jsx';
@@ -111,6 +112,8 @@ function IpDetails({ ip, checkers, defaults, saving, onChange }) {
                 <span className="ip-check__text">
                   {name === 'atlas' && d && !d.error && d.status ? (
                     <AtlasResult d={d} compact />
+                  ) : name === 't800' && d && !d.error && Array.isArray(d.points) ? (
+                    <T800Result d={d} compact />
                   ) : d ? (
                     summary(name, d)
                   ) : (
@@ -370,6 +373,8 @@ export default function DomainDetail() {
 
   const notesValue = notes ?? domain.notes;
   const isIpEntry = domain.kind === 'ip';
+  // автосмена имеет смысл, только если домен в Cloudflare и в списке есть запасной IP
+  const canAutoSwitch = !isIpEntry && !!cf?.available && domain.ips.length > 1;
   const portValue = port ?? (domain.check_port ? String(domain.check_port) : '');
   const portDirty = port !== null && port !== (domain.check_port ? String(domain.check_port) : '');
 
@@ -500,6 +505,13 @@ export default function DomainDetail() {
               <span className="field__hint">
                 Это IP-адрес, а не домен: при бане придёт уведомление, но сменить его автоматически нельзя.
               </span>
+            ) : !canAutoSwitch ? (
+              cf !== null && (
+                <span className="field__hint">
+                  Автосмена IP недоступна —{' '}
+                  {!cf?.available ? 'домена нет в Cloudflare' : 'в списке один IP, менять не на что'}.
+                </span>
+              )
             ) : (
               <Toggle
                 checked={domain.auto_switch}

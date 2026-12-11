@@ -46,8 +46,13 @@ class Settings(BaseSettings):
     latencylab_token: str = ""
     bschek_url: str = "https://bsbord.com/v1"
     bschek_token: str = ""
-    t800_url: str = ""   # базовый URL личного API, например https://t800.example.com
-    t800_token: str = ""  # X-Api-Key для /api/v1/check/ssh
+    # T-800: Европа встроена (этот сервер), локации 1 и 2 — ваши серверы с check-ip
+    t800_name: str = ""    # название локации 1, например «Москва»
+    t800_url: str = ""     # базовый URL API локации 1, например https://ru1.example.com
+    t800_token: str = ""   # X-Api-Key локации 1
+    t800_2_name: str = ""
+    t800_2_url: str = ""
+    t800_2_token: str = ""
 
     # --- Прочее ---
     http_timeout: float = 20.0

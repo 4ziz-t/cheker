@@ -17,7 +17,7 @@ def decide(results: list[CheckResult]) -> bool | None:
     Источники иногда ошибаются (например, один видит «бан», а сервер на деле работает),
     поэтому один голос «бан» против двух «доступен» баном не считается.
     Ничья — решает первый ответивший источник по порядку (Red Atlas, затем Latency Lab, bschekbot).
-    Observation-only источники (например T-800) в голосование не входят.
+    Observation-only источники в голосование не входят.
     None — никто не ответил.
     """
     skip = _observation_names()
@@ -50,7 +50,7 @@ class AggregatedResult:
 
 
 def _with_observation(names: list[str]) -> list[str]:
-    """Добавить observation-only источники (T-800 и т.п.) ко всем проверкам IP.
+    """Добавить observation-only источники ко всем проверкам IP.
 
     Они всегда запускаются вместе с обычными источниками, но в decide() не голосуют.
     """
@@ -87,7 +87,7 @@ class IPCheckCache:
     async def get(self, ip: str, port: int | None = None, checkers: list[str] | None = None) -> AggregatedResult:
         """checkers — свои источники для этого IP (выбраны на странице домена); None — общие.
 
-        Observation-only (T-800) всегда добавляются поверх выбранных — только для наблюдения.
+        Observation-only всегда добавляются поверх выбранных — только для наблюдения.
         """
         names = _with_observation(list(checkers) if checkers else list(self.checker_names))
         port = port or self.default_port

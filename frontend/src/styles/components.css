@@ -1113,6 +1113,15 @@ textarea.input {
   gap: 4px 14px;
 }
 
+/* T-800: контрольная точка в Европе */
+.t800-region--eu {
+  background: var(--info-soft);
+  color: var(--info);
+}
+.t800 .atlas-point__region {
+  padding: 0 4px;
+}
+
 /* одной строкой — в списке IP домена */
 .atlas-inline {
   display: inline-flex;
