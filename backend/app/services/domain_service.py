@@ -318,19 +318,30 @@ async def _apply_result(db: AsyncSession, domain: Domain, entry: DomainIP, res: 
 
     if res.blocked and prev is not True:
         entry.blocked_since = now
-        await record(
-            db, "ip_blocked", "IP в бане",
-            f"{entry.ip} — {domain.name} ({role})",
-            level="error" if is_current else "warning", domain=domain.name, ip=entry.ip, emoji="⛔",
+        await notify_ip_change(
+            db, domain, entry.ip, True, role,
             notify=not is_current,  # о текущем IP придёт отдельное уведомление: «Замена» / «Бан без замены»
         )
     elif not res.blocked and prev is True:
         entry.blocked_since = None
-        await record(
-            db, "ip_unblocked", "IP разбанен",
-            f"{entry.ip} — {domain.name} ({role})",
-            level="success", domain=domain.name, ip=entry.ip, emoji="🟢",
-        )
+        await notify_ip_change(db, domain, entry.ip, False, role)
+
+
+async def notify_ip_change(
+    db: AsyncSession, domain: Domain, ip: str, blocked: bool, role: str, note: str = "", notify: bool = True
+) -> None:
+    """Событие «IP в бане» / «IP разбанен»; в Telegram — с доменом и нодой (ссылка на ноду в Cheker)."""
+    from app.services import notices  # локально: notices импортирует модели
+
+    suffix = f", {note}" if note else ""
+    await record(
+        db, "ip_blocked" if blocked else "ip_unblocked", "IP в бане" if blocked else "IP разбанен",
+        f"{ip} — {domain.name} ({role}){suffix}",
+        level=("error" if ip == domain.current_ip else "warning") if blocked else "success",
+        domain=domain.name, ip=ip, emoji="⛔" if blocked else "🟢",
+        tg_text=await notices.ip_status(db, domain, ip, blocked, role, note),
+        notify=notify,
+    )
 
 
 async def _set_status(db: AsyncSession, domain: Domain, status: str, message: str = "") -> None:
@@ -549,11 +560,9 @@ async def set_ip_checkers(db: AsyncSession, domain: Domain, ip: str, checkers: l
         entry.blocked_since = (entry.blocked_since or utcnow()) if res.blocked else None
         role = "текущий IP домена" if ip == domain.current_ip else "резервный IP"
         if res.blocked and prev is not True:
-            await record(db, "ip_blocked", "IP в бане", f"{ip} — {domain.name} ({role}), по выбранным проверкам",
-                         level="warning", domain=domain.name, ip=ip, emoji="⛔")
+            await notify_ip_change(db, domain, ip, True, role, "по выбранным проверкам")
         elif not res.blocked and prev is True:
-            await record(db, "ip_unblocked", "IP разбанен", f"{ip} — {domain.name} ({role}), по выбранным проверкам",
-                         level="success", domain=domain.name, ip=ip, emoji="🟢")
+            await notify_ip_change(db, domain, ip, False, role, "по выбранным проверкам")
         await db.commit()
         if ip == domain.current_ip:
             await _status_from_current(db, domain, res, IPCheckCache(cfg), cfg)

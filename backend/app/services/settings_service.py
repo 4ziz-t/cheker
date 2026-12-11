@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.checkers import all_checkers, default_enabled
-from app.models import Setting
+from app.models import DomainIP, Setting
 
 # Типы событий: ключ → название (для переключателей уведомлений)
 EVENT_TYPES: dict[str, str] = {
@@ -57,6 +57,7 @@ DEFAULTS: dict[str, Any] = {
     "bschek_dpi": "off",               # off — только без Белого списка
     "bschek_fail_percent": 50,
     "t800_fail_percent": 100,          # T-800: бан, если SSH не открывается из стольких % ваших локаций
+    "t800_sweep_minutes": 5,           # T-800 проверяет все IP в базе каждые N минут (0 — выключено)
     "enabled_checkers": None,          # None → default_enabled() из реестра
     "checker_delay_ms": 1000,
     # --- уведомления и прочее ---
@@ -204,4 +205,23 @@ async def migrate(db: AsyncSession) -> None:
         if row and json.loads(row.value) == 70:
             row.value = json.dumps(99)
         await set_state(db, "migrated_speed_drop_99", True)
+        await db.commit()
+
+    # T-800 больше не «только наблюдение» — голосует в общем итоге наравне с остальными.
+    # Раньше он запускался поверх выбранных источников и в списки не попадал: добавляем его
+    # один раз в общий список и в списки «свои источники» у отдельных IP.
+    if not await get_state(db, "migrated_t800_vote"):
+        row = await db.get(Setting, "enabled_checkers")
+        if row:
+            current = json.loads(row.value) or []
+            if "t800" not in current:
+                row.value = json.dumps([*current, "t800"])
+        for entry in (await db.execute(select(DomainIP).where(DomainIP.checkers.is_not(None)))).scalars().all():
+            try:
+                names = json.loads(entry.checkers)
+            except ValueError:
+                continue
+            if isinstance(names, list) and names and "t800" not in names:
+                entry.checkers = json.dumps([*names, "t800"])
+        await set_state(db, "migrated_t800_vote", True)
         await db.commit()

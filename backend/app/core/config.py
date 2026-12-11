@@ -11,6 +11,8 @@ class Settings(BaseSettings):
 
     # --- Доступ к панели ---
     app_password: str
+    # домен панели (из .env, его же использует Caddy) — для ссылок в уведомлениях Telegram
+    panel_domain: str = ""
     session_ttl_days: int = 7
     cookie_secure: bool = True
     login_max_attempts: int = 5          # неудачных попыток с одного IP

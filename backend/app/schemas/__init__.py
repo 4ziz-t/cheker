@@ -269,6 +269,7 @@ class SettingsUpdate(BaseModel):
     bschek_dpi: str | None = Field(None, pattern=r"^(on|off|any)$")
     bschek_fail_percent: int | None = Field(None, ge=1, le=100)
     t800_fail_percent: int | None = Field(None, ge=1, le=100)
+    t800_sweep_minutes: int | None = Field(None, ge=0, le=1440)
     enabled_checkers: list[str] | None = None
     checker_delay_ms: int | None = Field(None, ge=0, le=60000)
     daily_summary_enabled: bool | None = None

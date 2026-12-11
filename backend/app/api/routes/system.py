@@ -50,6 +50,7 @@ def _status() -> dict:
         },
         "nodes_next_poll_at": _ts(scheduler.next_node_poll),
         "unlinked_next_check_at": _ts(scheduler.next_unlinked_check),
+        "t800_next_sweep_at": _ts(scheduler.next_t800_sweep),
         "timezone": s.tz,
     }
 

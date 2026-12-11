@@ -1,4 +1,4 @@
-"""Фоновые задачи: опрос нод (скорость), проверки IP после падения скорости, сводка, очистка."""
+"""Фоновые задачи: опрос нод (скорость), проверки IP после падения скорости, T-800, сводка, очистка."""
 import asyncio
 import logging
 import time
@@ -11,7 +11,6 @@ from app.core.database import SessionLocal
 from app.core.timeutils import local_tz, utcnow
 from app.models import Event, UserSession
 from app.services import investigation_service, settings_service
-from app.services.daily import start_daily
 from app.services.domain_service import (
     check_many,
     refresh_dns,
@@ -19,6 +18,8 @@ from app.services.domain_service import (
     unlinked_domain_ids,
 )
 from app.services.node_service import poll_nodes
+from app.services.summary import send_summary
+from app.services.t800_sweep import t800_sweep
 
 log = logging.getLogger(__name__)
 
@@ -32,6 +33,8 @@ class Scheduler:
         self._wake_nodes = asyncio.Event()
         self._wake_dns = asyncio.Event()
         self.next_node_poll: float | None = None
+        self._wake_t800 = asyncio.Event()
+        self.next_t800_sweep: float | None = None
 
     def start(self) -> None:
         self._tasks = [
@@ -41,6 +44,7 @@ class Scheduler:
         ]
         self._tasks.append(asyncio.create_task(self._nodes_loop(), name="nodes"))
         self._tasks.append(asyncio.create_task(self._dns_loop(), name="dns"))
+        self._tasks.append(asyncio.create_task(self._t800_loop(), name="t800"))
 
     async def stop(self) -> None:
         for t in self._tasks:
@@ -52,6 +56,7 @@ class Scheduler:
         self._wake_unlinked.set()
         self._wake_nodes.set()
         self._wake_dns.set()
+        self._wake_t800.set()
         # резервные IP по сохранению настроек не трогаем — это дорого (лимиты источников)
 
     async def _sleep_or_wake(self, event: asyncio.Event, seconds: float) -> bool:
@@ -88,6 +93,30 @@ class Scheduler:
             except Exception:  # noqa: BLE001
                 log.exception("Ошибка сверки IP доменов с DNS")
             await self._sleep_or_wake(self._wake_dns, minutes * 60)
+
+    async def _t800_loop(self) -> None:
+        """T-800 проверяет все IP в базе каждые N минут (Настройки → Проверка → T-800; 0 — выключено)."""
+        await asyncio.sleep(30)
+        last_run = 0.0
+        while True:
+            async with SessionLocal() as db:
+                minutes = int(await settings_service.get(db, "t800_sweep_minutes") or 0)
+            if minutes <= 0:
+                self.next_t800_sweep = None
+                await self._sleep_or_wake(self._wake_t800, 3600)
+                continue
+            due = last_run + minutes * 60
+            if time.time() >= due:
+                last_run = time.time()
+                try:
+                    checked, rechecked = await t800_sweep()
+                    if checked:
+                        log.info("T-800: проверено IP — %d, на перепроверку — %d", checked, rechecked)
+                except Exception:  # noqa: BLE001
+                    log.exception("Ошибка проверки всех IP через T-800")
+                due = last_run + minutes * 60
+            self.next_t800_sweep = due
+            await self._sleep_or_wake(self._wake_t800, due - time.time())
 
     def wake_investigations(self) -> None:
         self._wake_investigations.set()
@@ -170,8 +199,9 @@ class Scheduler:
                 return
             await settings_service.set_state(db, "last_summary_date", today)
             await db.commit()
-        # проверка всех IP через Red Atlas идёт долго (очередь лимита) — в фоне, отчёт придёт в конце
-        start_daily()
+            # утренняя проверка всех IP через Red Atlas отключена: все IP теперь
+            # регулярно проверяет T-800, отчёт строится по уже известным результатам
+            await send_summary(db)
 
 
 scheduler = Scheduler()
