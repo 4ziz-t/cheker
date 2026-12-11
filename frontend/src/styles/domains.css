@@ -665,3 +665,10 @@
   justify-content: space-between;
   gap: 8px 12px;
 }
+
+/* дочерний переключатель «Проверка IP» под «Мониторингом» */
+.summary__subtoggle {
+  margin-left: 14px;
+  padding-left: 12px;
+  border-left: 2px solid var(--border);
+}

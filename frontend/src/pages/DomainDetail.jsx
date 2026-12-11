@@ -473,6 +473,7 @@ export default function DomainDetail() {
           )}
           <div className="summary__status">
             {domain.enabled ? <DomainStatusBadge status={domain.status} /> : <Badge>Мониторинг выключен</Badge>}
+            {domain.enabled && !domain.ip_check_enabled && <Badge tone="warn">Проверка IP выключена</Badge>}
             {domain.status_message && <span className="muted">{domain.status_message}</span>}
           </div>
           <div className="summary__ip">
@@ -501,6 +502,24 @@ export default function DomainDetail() {
               label="Мониторинг"
               hint="Проверять домен по расписанию"
             />
+            <div className="summary__subtoggle">
+              <Toggle
+                checked={domain.enabled && domain.ip_check_enabled}
+                disabled={busy || !domain.enabled}
+                onChange={(v) =>
+                  run(
+                    () => domainsApi.update(domain.id, { ip_check_enabled: v }),
+                    v ? 'Проверка IP включена' : 'Проверка IP выключена',
+                  )
+                }
+                label="Проверка IP"
+                hint={
+                  domain.ip_check_enabled
+                    ? 'Проверять IP домена: при падении скорости, по расписанию, через T-800 и кнопками'
+                    : 'Выключено: IP нигде не проверяются, при падении скорости приходит только уведомление'
+                }
+              />
+            </div>
             {isIpEntry ? (
               <span className="field__hint">
                 Это IP-адрес, а не домен: при бане придёт уведомление, но сменить его автоматически нельзя.

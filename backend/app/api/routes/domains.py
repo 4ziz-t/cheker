@@ -211,6 +211,8 @@ async def check_one_ip(domain_id: int, data: SwitchIn, db: AsyncSession = Depend
     d = await _get(db, domain_id)
     try:
         await domain_service.check_single_ip(db, d, data.ip)
+    except domain_service.IpCheckDisabled as e:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e)) from e
     except ValueError as e:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(e)) from e
     d = await db.get(Domain, domain_id, populate_existing=True)
@@ -233,6 +235,8 @@ async def set_ip_checkers(domain_id: int, data: IpCheckersIn, db: AsyncSession =
 @router.post("/{domain_id}/check", response_model=DomainOut)
 async def check_domain(domain_id: int, db: AsyncSession = Depends(get_db)):
     d = await _get(db, domain_id)
+    if not d.ip_check_enabled:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, domain_service.IP_CHECK_OFF)
     await domain_service.check_now(d.id)
     db.expunge_all()  # проверка шла в своей сессии — читаем домен и его IP заново
     d = await db.get(Domain, domain_id)
@@ -245,6 +249,8 @@ async def check_domain(domain_id: int, db: AsyncSession = Depends(get_db)):
 async def check_all_ips(domain_id: int, db: AsyncSession = Depends(get_db)):
     """Проверить все IP домена (текущий и резервные) — кнопка ↻ на вкладке «Ноды»."""
     d = await _get(db, domain_id)
+    if not d.ip_check_enabled:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, domain_service.IP_CHECK_OFF)
     await domain_service.check_now(d.id, all_ips=True)
     db.expunge_all()  # проверка шла в своей сессии — читаем домен и его IP заново
     d = await db.get(Domain, domain_id)

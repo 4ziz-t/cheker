@@ -57,7 +57,7 @@ async def atlas_sweep() -> tuple[dict[int, DomainStat], float]:
         hidden = await hidden_domain_names(db)
         domains = [
             d for d in (await db.execute(select(Domain).where(Domain.enabled.is_(True)))).scalars().all()
-            if d.name not in hidden
+            if d.name not in hidden and d.ip_check_enabled
         ]
         sweep_state.total = sum(len(d.ips) or (1 if d.kind == DomainKind.IP else 0) for d in domains)
         sweep_state.done = 0

@@ -34,6 +34,13 @@ class DnsConflictError(Exception):
     pass
 
 
+IP_CHECK_OFF = "Проверка IP для этого домена выключена (переключатель «Проверка IP» на странице домена)"
+
+
+class IpCheckDisabled(Exception):
+    """У домена выключена «Проверка IP»."""
+
+
 def ensure_ip_in_pool(domain: Domain, ip: str, *, front: bool = True) -> DomainIP:
     """Гарантирует, что IP есть в пуле домена. Если нет — добавляет (по умолчанию в начало).
 
@@ -355,6 +362,8 @@ async def process_domain(
     async with domain_lock(domain.id):
         # список IP могли изменить из панели, пока шёл цикл
         await db.refresh(domain)
+        if not domain.ip_check_enabled:
+            return  # «Проверка IP» выключена — IP этого домена нигде не проверяются
         domain.last_checked_at = utcnow()
 
         if domain.kind == DomainKind.IP:
@@ -517,6 +526,8 @@ async def check_single_ip(db: AsyncSession, domain: Domain, ip: str) -> None:
     entry = next((e for e in domain.ips if e.ip == ip), None)
     if entry is None:
         raise ValueError("IP нет в списке домена")
+    if not domain.ip_check_enabled:
+        raise IpCheckDisabled(IP_CHECK_OFF)
     cfg = await settings_service.get_all(db)
     cache = IPCheckCache(cfg)
     async with domain_lock(domain.id):
@@ -640,6 +651,8 @@ async def hidden_domain_names(db: AsyncSession) -> set[str]:
 async def refresh_dns(db: AsyncSession) -> list[tuple[Domain, str | None, str]]:
     """Сверить текущий IP доменов с DNS (A-запись могли поменять у хостера/в Cloudflare вручную).
 
+    Работает для всех включённых доменов — и с выключенной «Проверкой IP» тоже: новый IP
+    записывается в базу в любом случае, проверяется он только если проверка включена.
     Возвращает домены, у которых IP изменился: (домен, старый IP, новый IP).
     """
     hidden = await hidden_domain_names(db)
@@ -650,24 +663,35 @@ async def refresh_dns(db: AsyncSession) -> list[tuple[Domain, str | None, str]]:
     for d in domains:
         if d.name in hidden:
             continue
-        ip = await resolve_dns(d.name)
-        if not ip or ip == d.current_ip:
-            continue
-        async with domain_lock(d.id):
-            await db.refresh(d)
-            old = d.current_ip
-            if ip == old:
-                continue
-            d.current_ip = ip
-            ensure_ip_in_pool(d, ip, front=True)
-            await db.commit()
-            changed.append((d, old, ip))
-            await record(
-                db, "dns_changed", "A-запись изменилась",
-                f"{d.name}: {old or '—'} → {ip} (изменили вне Cheker). Проверяю новый IP",
-                level="info", domain=d.name, ip=ip, emoji="🔄",
-            )
+        old = d.current_ip
+        new = await sync_current_ip(db, d)
+        if new:
+            changed.append((d, old, new))
     return changed
+
+
+async def sync_current_ip(db: AsyncSession, d: Domain) -> str | None:
+    """Сверить текущий IP одного домена с DNS; изменился — записать в базу. Возвращает новый IP или None."""
+    if d.kind != DomainKind.DOMAIN:
+        return None
+    ip = await resolve_dns(d.name)
+    if not ip or ip == d.current_ip:
+        return None
+    async with domain_lock(d.id):
+        await db.refresh(d)
+        old = d.current_ip
+        if ip == old:
+            return None
+        d.current_ip = ip
+        ensure_ip_in_pool(d, ip, front=True)
+        await db.commit()
+        await record(
+            db, "dns_changed", "A-запись изменилась",
+            f"{d.name}: {old or '—'} → {ip} (изменили вне Cheker). "
+            + ("Проверяю новый IP" if d.ip_check_enabled else "Проверка IP выключена — IP обновлён в базе"),
+            level="info", domain=d.name, ip=ip, emoji="🔄",
+        )
+    return ip
 
 
 async def unlinked_domain_ids(db: AsyncSession) -> list[int]:
@@ -699,7 +723,7 @@ async def check_reserves() -> int:
             select(Domain).where(Domain.enabled.is_(True), Domain.kind == DomainKind.DOMAIN).order_by(Domain.name)
         )).scalars().all()
         for d in domains:
-            if d.name in hidden or len(d.ips) < 2:
+            if d.name in hidden or len(d.ips) < 2 or not d.ip_check_enabled:
                 continue
             try:
                 async with domain_lock(d.id):

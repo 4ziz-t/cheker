@@ -149,6 +149,20 @@ async def speed_problem(db: AsyncSession, domain: Domain, ips: list[str], speed:
     return "\n".join(lines)
 
 
+async def speed_drop_no_check(db: AsyncSession, domain: Domain, speed: str) -> str:
+    """📉 Упала скорость — у домена выключена «Проверка IP», поэтому IP не проверялся."""
+    lines = [
+        _head("📉", "Упала скорость ноды"),
+        f"📩 Нода: {await node_link(db, domain)}",
+        f"📍 Домен: {domain_link(domain)}",
+        f"🖥 IP: <code>{esc(domain.current_ip or domain.name)}</code>",
+    ]
+    if speed:
+        lines.append(f"📉 Скорость: {esc(speed)}")
+    lines.append("⚠️ Проверка IP выключена")
+    return "\n".join(lines)
+
+
 async def speed_check_failed(db: AsyncSession, domain: Domain, ip: str, speed: str, error: str) -> str:
     """⚠️ Скорость упала, а проверить IP не удалось (источники не ответили)."""
     lines = [

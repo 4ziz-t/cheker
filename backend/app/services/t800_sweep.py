@@ -66,7 +66,7 @@ async def t800_sweep() -> tuple[int, int]:
             hidden = await hidden_domain_names(db)
             domains = [
                 d for d in (await db.execute(select(Domain).where(Domain.enabled.is_(True)))).scalars().all()
-                if d.name not in hidden
+                if d.name not in hidden and d.ip_check_enabled
             ]
             ips = sorted({e.ip for d in domains for e in d.ips})
             if not ips:

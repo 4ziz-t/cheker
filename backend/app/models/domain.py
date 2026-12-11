@@ -46,6 +46,9 @@ class Domain(Base):
     check_port: Mapped[int | None] = mapped_column(Integer, nullable=True)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     auto_switch: Mapped[bool] = mapped_column(Boolean, default=False)
+    # «Проверка IP» (дочерний переключатель «Мониторинга»): выключено — IP домена нигде не проверяются,
+    # при падении скорости ноды приходит только уведомление о скорости
+    ip_check_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
     notes: Mapped[str] = mapped_column(Text, default="")
 
     current_ip: Mapped[str | None] = mapped_column(String(64), nullable=True)

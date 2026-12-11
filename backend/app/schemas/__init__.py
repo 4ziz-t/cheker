@@ -96,6 +96,7 @@ class DomainOut(ORM):
     check_port: int | None
     enabled: bool
     auto_switch: bool
+    ip_check_enabled: bool = True
     notes: str
     current_ip: str | None
     status: str
@@ -139,6 +140,7 @@ class DomainCreate(BaseModel):
 class DomainUpdate(BaseModel):
     enabled: bool | None = None
     auto_switch: bool | None = None
+    ip_check_enabled: bool | None = None
     notes: str | None = None
     # null — использовать порт из общих настроек
     check_port: int | None = Field(None, ge=1, le=65535)

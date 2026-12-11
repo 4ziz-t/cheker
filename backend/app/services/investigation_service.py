@@ -93,6 +93,17 @@ async def on_speed_drop(
 
     started = []
     for d in domains:
+        if not d.ip_check_enabled:
+            # «Проверка IP» выключена — только уведомление о скорости, IP не проверяем.
+            # Текущий IP всё равно сверяем с DNS: его могли сменить у хостера
+            await domain_service.sync_current_ip(db, d)
+            await record(
+                db, "speed_drop", "Упала скорость ноды",
+                f"{node.name} ({node.address}): {reason}.\nПроверка IP для {d.name} выключена — IP не проверялся.",
+                level="warning", node=node.name, domain=d.name, emoji="📉",
+                tg_text=await notices.speed_drop_no_check(db, d, reason),
+            )
+            continue
         if await start(db, d, reason=reason, node=node):
             started.append(d.name)
 
@@ -167,6 +178,9 @@ async def _step(db: AsyncSession, inv: Investigation) -> None:
     domain = await db.get(Domain, inv.domain_id)
     if domain is None or not domain.enabled:
         await _finish(db, inv, S.CANCELLED, "Домен удалён или выключен")
+        return
+    if not domain.ip_check_enabled:
+        await _finish(db, inv, S.CANCELLED, "Проверка IP для домена выключена")
         return
 
     cfg = await settings_service.get_all(db)
