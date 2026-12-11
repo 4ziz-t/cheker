@@ -61,6 +61,15 @@ export const settingsApi = {
   testSummary: () => api.post('/settings/test-summary'),
 };
 
+export const t800Api = {
+  list: () => api.get('/settings/t800/locations'),
+  install: (data) => api.post('/settings/t800/locations/install', data),
+  manual: (data) => api.post('/settings/t800/locations/manual', data),
+  rename: (id, name) => api.patch(`/settings/t800/locations/${id}`, { name }),
+  cancel: (id) => api.post(`/settings/t800/locations/${id}/cancel`),
+  remove: (id) => api.del(`/settings/t800/locations/${id}`),
+};
+
 export const investigationsApi = {
   list: (params = {}) => {
     const q = new URLSearchParams();

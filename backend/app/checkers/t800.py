@@ -1,9 +1,10 @@
-"""Источник: T-800 — SSH-проверка (порт 22) из трёх локаций, по образцу Red Atlas.
+"""Источник: T-800 — SSH-проверка (порт 22) из ваших локаций в России и из Европы, по образцу Red Atlas.
 
 Локации:
   • Европа — встроенная: проверка идёт прямо с этого сервера (контрольная точка);
-  • Локация 1 и 2 — ваши серверы с API Russian IP Check (github.com/4ziz-t/check-ip),
-    название, URL и ключ задаются в «Настройки → Интеграции → T-800».
+  • локации в России — сколько угодно ваших серверов с агентом check-ip. Добавляются в
+    «Настройки → Интеграции → T-800»: по IP и паролю Cheker сам ставит агент (services/t800_installer.py),
+    или вручную — URL и ключ уже работающего агента. Хранятся в core/t800_store.py.
 
 Как проверяется точка: TCP-подключение к IP:22 и чтение SSH-баннера.
   баннер «SSH-…»     → открывается
@@ -18,7 +19,7 @@
     (ошибка, в итог не засчитывается);
   • из Европы порт закрыт / не SSH → судить нельзя;
   • иначе бан, если не открывается t800_fail_percent % ответивших локаций и больше
-    (100 — из всех, 50 — хотя бы из одной из двух).
+    (100 — из всех, 50 — из половины, 1 — хотя бы из одной).
 Порт всегда 22 — порт сервиса из настроек домена для T-800 не используется.
 """
 import asyncio
@@ -30,18 +31,12 @@ import httpx
 
 from app.checkers.base import BaseChecker, CheckResult
 from app.checkers.registry import register_checker
-from app.core import integrations
+from app.core import t800_store
 
 SSH_PORT = 22
 SSH_TIMEOUT = 5.0
 REMOTE_TIMEOUT = 20.0
 EUROPE_NAME = "Европа"
-
-# Ключи интеграций для удалённых локаций: (slot, name, url, token)
-REMOTE_SLOTS = (
-    ("1", "t800_name", "t800_url", "t800_token"),
-    ("2", "t800_2_name", "t800_2_url", "t800_2_token"),
-)
 
 OK, FAIL, NONE, ERROR = "ok", "fail", "none", "error"
 
@@ -81,19 +76,16 @@ async def check_ssh_local(ip: str) -> dict[str, Any]:
 
 
 def remote_locations() -> list[dict[str, str]]:
-    """Настроенные удалённые локации (с непустым URL)."""
-    result = []
-    for slot, name_key, url_key, token_key in REMOTE_SLOTS:
-        url = (integrations.get(url_key) or "").rstrip("/")
-        if not url:
-            continue
-        result.append({
-            "slot": slot,
-            "name": (integrations.get(name_key) or "").strip() or f"Локация {slot}",
-            "url": url,
-            "token": integrations.get(token_key) or "",
-        })
-    return result
+    """Рабочие локации в России (установленные или добавленные вручную, с URL)."""
+    return [
+        {
+            "id": loc["id"],
+            "name": (loc.get("name") or "").strip() or f"Локация {i}",
+            "url": loc["url"].rstrip("/"),
+            "token": loc.get("token") or "",
+        }
+        for i, loc in enumerate(t800_store.active(), start=1)
+    ]
 
 
 def _headers(token: str) -> dict[str, str]:
@@ -182,7 +174,7 @@ class T800Checker(BaseChecker):
             details["status"] = "no_locations"
             return CheckResult(
                 self.name, None, details=details,
-                error="не добавлены локации (Настройки → Интеграции → T-800)",
+                error="не добавлены локации в РФ (Настройки → Интеграции → T-800)",
             )
 
         if not answered:

@@ -3,6 +3,7 @@ import { settingsApi } from '../api/index.js';
 import Badge from './Badge.jsx';
 import { IconCheck, IconX } from './Icons.jsx';
 import Spinner from './Spinner.jsx';
+import T800Locations from './T800Locations.jsx';
 import { useToast } from './Toast.jsx';
 
 // необязательные поля — без них интеграция всё равно считается настроенной
@@ -189,7 +190,10 @@ export default function IntegrationsPanel({ onChanged }) {
 
   return (
     <div className="integrations-grid">
-      {Object.entries(data.groups).map(([group, title]) => (
+      {Object.entries(data.groups).map(([group, title]) =>
+        group === 't800' ? (
+          <T800Locations key={group} title={title} onChanged={onChanged} />
+        ) : (
         <IntegrationCard
           key={group}
           group={group}
@@ -200,7 +204,8 @@ export default function IntegrationsPanel({ onChanged }) {
             onChanged?.();
           }}
         />
-      ))}
+        ),
+      )}
     </div>
   );
 }

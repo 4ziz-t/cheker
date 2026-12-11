@@ -249,6 +249,23 @@
 .loc .form {
   gap: 10px;
 }
+.t800-log {
+  margin: 0;
+  max-height: 220px;
+  overflow: auto;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--surface-3);
+  color: var(--text-2);
+  font-size: 11.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.t800-add {
+  margin-top: 12px;
+  border-style: solid;
+}
 
 .city-chips {
   display: flex;

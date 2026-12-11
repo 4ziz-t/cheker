@@ -314,7 +314,7 @@ const SOURCES = [
   { key: 'atlas', title: 'Red Atlas', hint: '3 точки в РФ + Европа + реестр' },
   { key: 'latencylab', title: 'Latency Lab', hint: 'проверка с провода' },
   { key: 'bschek', title: 'bschekbot', hint: 'мобильные операторы, платно' },
-  { key: 't800', title: 'T-800', hint: 'SSH :22 · 2 локации + Европа' },
+  { key: 't800', title: 'T-800', hint: 'SSH :22 · локации РФ + Европа' },
 ];
 /** Источники, которые показывают результат, но не участвуют в общем вердикте. */
 const OBSERVATION_ONLY = new Set();

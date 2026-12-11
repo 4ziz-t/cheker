@@ -1,10 +1,12 @@
 const MODES = [
-  { value: 100, title: 'Из всех локаций', text: 'Бан, только если SSH не открывается ни из одной вашей локации' },
-  { value: 50, title: 'Хотя бы из одной', text: 'Бан, если SSH не открывается хотя бы из одной локации из двух' },
+  { value: 100, title: 'Из всех локаций', text: 'Бан, только если SSH не открывается ни из одной вашей локации в РФ' },
+  { value: 50, title: 'Из половины', text: 'Бан, если SSH не открывается из половины локаций в РФ и больше' },
+  { value: 1, title: 'Хотя бы из одной', text: 'Бан, если SSH не открывается хотя бы из одной локации в РФ' },
 ];
 
 export default function T800Settings({ form, set }) {
-  const current = Number(form.t800_fail_percent) >= 100 ? 100 : 50;
+  const pct = Number(form.t800_fail_percent);
+  const current = pct >= 100 ? 100 : pct >= 50 ? 50 : 1;
   return (
     <div className="form">
       <label className="field">

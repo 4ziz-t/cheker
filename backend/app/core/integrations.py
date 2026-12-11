@@ -38,20 +38,11 @@ FIELDS: list[Field] = [
           hint="latencylab.ru → Профиль (вход через Telegram) → API-ключ"),
     Field("bschek_token", "API-ключ (bsk_live_…)", "bschek",
           hint="bsbord.com → Кабинет → API. Нужен тариф Bronze и выше"),
-    Field("t800_name", "Название", "t800", secret=False, hint="Например: Москва · МТС", section="1"),
-    Field("t800_url", "URL API", "t800", secret=False,
-          hint="https://ru1.example.com — сервер с check-ip, без /api/…", section="1"),
-    Field("t800_token", "API-ключ (X-Api-Key)", "t800",
-          hint="API_KEY из .env check-ip; пусто — если ключ там выключен", section="1"),
-    Field("t800_2_name", "Название", "t800", secret=False, hint="Например: Петербург · Ростелеком", section="2"),
-    Field("t800_2_url", "URL API", "t800", secret=False,
-          hint="https://ru2.example.com — сервер с check-ip, без /api/…", section="2"),
-    Field("t800_2_token", "API-ключ (X-Api-Key)", "t800",
-          hint="API_KEY из .env check-ip; пусто — если ключ там выключен", section="2"),
 ]
 
 # URL-поля: обрезаем «/» в конце и проверяем схему
-URL_FIELDS = {"remnawave_url": "панели", "t800_url": "T-800 (локация 1)", "t800_2_url": "T-800 (локация 2)"}
+URL_FIELDS = {"remnawave_url": "панели"}
+# T-800: полей нет — локации в РФ хранятся списком (core/t800_store.py), карточка во фронте своя
 FIELD_MAP = {f.key: f for f in FIELDS}
 
 GROUPS = {

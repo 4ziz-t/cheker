@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.api.router import api_router
-from app.core import integrations
+from app.core import integrations, t800_store
 from app.core.config import get_settings
 from app.core.database import SessionLocal, init_db
 from app.core.http import close_http
@@ -22,6 +22,7 @@ async def lifespan(_: FastAPI):
     await init_db()
     async with SessionLocal() as db:
         await integrations.load(db)
+        await t800_store.load(db)
         await settings_service.migrate(db)
         # новые правила итога (большинство источников, «в реестре» ≠ бан) — пересчитать один раз
         if not await settings_service.get_state(db, "migrated_majority_vote"):

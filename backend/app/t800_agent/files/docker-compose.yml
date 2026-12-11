@@ -1,0 +1,41 @@
+
+services:
+  api:
+    build: .
+    container_name: ipcheck-api
+    restart: unless-stopped
+    env_file:
+      - .env
+    expose:
+      - "8000"
+    networks:
+      - ipcheck-network
+    security_opt:
+      - no-new-privileges:true
+
+  caddy:
+    image: caddy:2
+    container_name: ipcheck-caddy
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - ipcheck-network
+    depends_on:
+      - api
+
+networks:
+  ipcheck-network:
+    driver: bridge
+
+volumes:
+  caddy_data:
+  caddy_config:
