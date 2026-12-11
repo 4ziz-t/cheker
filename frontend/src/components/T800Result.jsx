@@ -61,7 +61,7 @@ export default function T800Result({ d, compact = false }) {
             />
           ))}
           <span className="muted small">
-            SSH {d.remote_ok}/{d.remote_answered || d.remote_total}
+            РФ {d.remote_ok}/{d.remote_answered || d.remote_total}
           </span>
         </span>
         {europe && (
