@@ -7,11 +7,6 @@ export default function T800Settings({ form, set }) {
   const current = Number(form.t800_fail_percent) >= 100 ? 100 : 50;
   return (
     <div className="form">
-      <p className="field__hint">
-        Подключаемся к порту 22 и ждём SSH-баннер — из ваших двух локаций и с этого сервера в Европе. Если из Европы
-        SSH отвечает, а из локаций нет — это бан. Если не отвечает нигде — это не бан, а неработающий сервер: такая
-        проверка не засчитывается. Локации задаются в «Интеграции → T-800».
-      </p>
       <label className="field">
         <span className="field__label">Проверять все IP в базе каждые</span>
         <div className="input-suffix" style={{ maxWidth: 200 }}>
@@ -26,7 +21,7 @@ export default function T800Settings({ form, set }) {
           <span>мин</span>
         </div>
         <span className="field__hint">
-          T-800 входит в общий итог наравне с остальными источниками. Если при таком проходе T-800 поменял мнение об IP
+          Если при проходе T-800 поменял мнение об IP
           (был доступен — стал в бане или наоборот), этот IP сразу перепроверяется всеми источниками — по итогу
           приходит уведомление и, если включено, меняется IP. 0 — не проверять по расписанию.
         </span>

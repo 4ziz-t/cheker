@@ -156,13 +156,6 @@ async def check_ssh_remote(client: httpx.AsyncClient, loc: dict[str, str], ip: s
 class T800Checker(BaseChecker):
     name = "t800"
     title = "T-800"
-    description = (
-        "SSH-проверка порта 22 из трёх локаций, как у Red Atlas: две ваши локации "
-        "(обычно в России) и контрольная точка в Европе — сам этот сервер. Если из Европы SSH отвечает, "
-        "а из ваших локаций нет — это бан. Если не отвечает нигде — это не бан, а неработающий сервер. "
-        "Входит в общий итог и по расписанию проверяет все IP в базе. "
-        "Локации добавляются в «Настройки → Интеграции → T-800»"
-    )
     enabled_by_default = True
 
     async def check(self, ip: str, port: int | None = None) -> CheckResult:
