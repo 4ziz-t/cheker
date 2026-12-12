@@ -849,9 +849,10 @@ async def run_cycle(domain_ids: list[int] | None = None, all_ips: bool = False) 
                     domains = [d for d in domains if d.name not in hidden]
                 cycle_state.total = len(domains)
                 cycle_state.checked_domains = 0
-                # проверка всех доменов — фоновая: срочные проверки Red Atlas (падение скорости) идут вперёд
-                bg = atlas_checker.background() if domain_ids is None else contextlib.nullcontext()
+                # проверка всех доменов — фоновая: срочные проверки Red Atlas (падение скорости) идут вперёд.
+                # Контекст создаётся заново для каждого домена: войти в один и тот же второй раз нельзя
                 for d in domains:
+                    bg = atlas_checker.background() if domain_ids is None else contextlib.nullcontext()
                     try:
                         with bg:
                             await process_domain(db, d, cache, cfg["auto_switch_enabled"], all_ips)
