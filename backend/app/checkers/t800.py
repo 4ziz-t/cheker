@@ -6,10 +6,14 @@
     «Настройки → Интеграции → T-800»: по IP и паролю Cheker сам ставит агент (services/t800_installer.py),
     или вручную — URL и ключ уже работающего агента. Хранятся в core/t800_store.py.
 
-Как проверяется точка: TCP-подключение к IP:22 и чтение SSH-баннера.
-  баннер «SSH-…»     → открывается
-  таймаут            → не открывается (так обычно выглядит бан: пакеты молча режутся)
-  отказ / не SSH     → нет ответа (порт закрыт или там не SSH — судить нельзя)
+Как проверяется точка: рукопожатие SSH как у клиента OpenSSH — до ответа сервера с host-ключом
+(core/ssh_probe.py; та же копия — в агенте). Одного приветствия «SSH-…» мало: ТСПУ часто пропускает
+его, а режет трафик на версии клиента или обмене ключами — тогда `ssh` молча висит.
+  дошли до ответа сервера               → открывается
+  таймаут/сброс на любом шаге           → не открывается (так выглядит бан)
+  отказ / не SSH                        → нет ответа (порт закрыт или там не SSH — судить нельзя)
+Агент старой версии (без «probe: handshake» в ответе) смотрит только приветствие — его «доступно»
+не засчитывается, пока агент не переустановят.
 
 Удалённый API: POST {url}/api/v1/check/ssh {"ip": "…"}, заголовок X-Api-Key;
 поле conclusion: NOT_BLOCKED | BLOCKED | UNKNOWN.
@@ -23,7 +27,6 @@
 Порт всегда 22 — порт сервиса из настроек домена для T-800 не используется.
 """
 import asyncio
-import socket
 import time
 from typing import Any
 
@@ -31,48 +34,33 @@ import httpx
 
 from app.checkers.base import BaseChecker, CheckResult
 from app.checkers.registry import register_checker
-from app.core import t800_store
+from app.core import ssh_probe, t800_store
 
 SSH_PORT = 22
 SSH_TIMEOUT = 5.0
-REMOTE_TIMEOUT = 20.0
+REMOTE_TIMEOUT = 30.0  # полное рукопожатие SSH на агенте занимает до ~17 с
 EUROPE_NAME = "Европа"
 
 OK, FAIL, NONE, ERROR = "ok", "fail", "none", "error"
-
-
-def _probe_ssh(ip: str) -> tuple[str, int]:
-    """Подключиться к IP:22 и прочитать первую строку SSH-баннера (блокирующая функция).
-
-    Возвращает баннер и время TCP-подключения в мс.
-    """
-    started = time.monotonic()
-    with socket.create_connection((ip, SSH_PORT), timeout=SSH_TIMEOUT) as sock:
-        connect_ms = round((time.monotonic() - started) * 1000)
-        sock.settimeout(SSH_TIMEOUT)
-        banner = bytearray()
-        while len(banner) < 255:
-            ch = sock.recv(1)
-            if not ch or ch == b"\n":
-                break
-            if ch != b"\r":
-                banner.extend(ch)
-        return banner.decode("ascii", errors="replace"), connect_ms
+OUTDATED_TEXT = "агент устарел — нажмите «Переустановить» в Интеграциях → T-800"
 
 
 async def check_ssh_local(ip: str) -> dict[str, Any]:
-    """Встроенная проверка с этого сервера (локация «Европа")."""
+    """Встроенная проверка с этого сервера (локация «Европа») — полным рукопожатием SSH."""
     try:
-        banner, latency = await asyncio.wait_for(asyncio.to_thread(_probe_ssh, ip), timeout=SSH_TIMEOUT * 2 + 1)
-    except (socket.timeout, TimeoutError, asyncio.TimeoutError):
+        r = await asyncio.wait_for(asyncio.to_thread(ssh_probe.probe, ip, SSH_PORT, SSH_TIMEOUT, 12.0), timeout=20)
+    except asyncio.TimeoutError:
         return {"state": FAIL, "status": "timeout", "text": "таймаут"}
-    except ConnectionRefusedError:
-        return {"state": NONE, "status": "closed", "text": "порт закрыт"}
-    except OSError as e:
-        return {"state": NONE, "status": "error", "text": f"ошибка сети: {e.strerror or e}"}
-    if banner.startswith("SSH-"):
-        return {"state": OK, "status": "open", "text": "SSH отвечает", "banner": banner[:120], "latency_ms": latency}
-    return {"state": NONE, "status": "no_ssh_banner", "text": "не SSH", "banner": banner[:120], "latency_ms": latency}
+    out: dict[str, Any] = {k: r[k] for k in ("banner", "latency_ms", "stage", "note") if r.get(k) is not None}
+    result = r["result"]
+    if result == "ok":
+        return {**out, "state": OK, "status": "open", "text": r["text"]}
+    if result == "blocked":
+        out.pop("latency_ms", None)
+        return {**out, "state": FAIL, "status": r.get("reason", "timeout"), "text": r["text"]}
+    out.pop("latency_ms", None)
+    return {**out, "state": NONE, "status": {"closed": "closed", "no_ssh": "no_ssh_banner"}.get(result, "error"),
+            "text": r["text"]}
 
 
 def remote_locations() -> list[dict[str, str]]:
@@ -134,11 +122,18 @@ async def check_ssh_remote(client: httpx.AsyncClient, loc: dict[str, str], ip: s
     latency = data.get("latency_ms")
     if isinstance(latency, (int, float)):
         out["latency_ms"] = round(latency)
+    if data.get("stage"):
+        out["stage"] = data["stage"]
     if conclusion == "NOT_BLOCKED":
-        return {**out, "state": OK, "text": "SSH отвечает"}
+        if data.get("probe") != "handshake":
+            # агент старой версии смотрит только приветствие сервера и показывает «доступно»,
+            # даже когда ТСПУ режет SSH дальше — такому ответу не верим
+            out.pop("latency_ms", None)
+            return {**out, "state": NONE, "outdated": True, "text": OUTDATED_TEXT}
+        return {**out, "state": OK, "text": str(data.get("text") or "SSH отвечает")}
     if conclusion in ("BLOCKED", "SUSPECTED_FILTERED_OR_UNREACHABLE", "FILTERED_OR_UNREACHABLE"):
         out.pop("latency_ms", None)
-        return {**out, "state": FAIL, "text": "таймаут"}
+        return {**out, "state": FAIL, "text": str(data.get("text") or "таймаут")}
     out.pop("latency_ms", None)
     text = {"closed": "порт закрыт", "no_ssh_banner": "не SSH"}.get(status) or (data.get("error") or "нет ответа")
     return {**out, "state": NONE, "text": str(text)}
@@ -226,9 +221,16 @@ class T800Checker(BaseChecker):
                 )
             except httpx.HTTPError as e:
                 return False, f"{loc['name']}: недоступен ({e.__class__.__name__})"
-            if resp.status_code in (200, 400, 422):
-                return True, f"{loc['name']}: ок"
-            return False, f"{loc['name']}: {_api_error(resp)}"
+            if resp.status_code not in (200, 400, 422):
+                return False, f"{loc['name']}: {_api_error(resp)}"
+            # версия агента: старый проверяет только приветствие SSH и даёт ложное «доступно»
+            try:
+                info = (await self.client.get(f"{loc['url']}/", timeout=10)).json()
+            except (httpx.HTTPError, ValueError):
+                info = {}
+            if not isinstance(info, dict) or info.get("ssh_probe") != "handshake":
+                return False, f"{loc['name']}: {OUTDATED_TEXT}"
+            return True, f"{loc['name']}: ок"
 
         results = await asyncio.gather(*(ping(loc) for loc in locs))
         text = " · ".join(msg for _, msg in results) + f" · {EUROPE_NAME}: этот сервер"

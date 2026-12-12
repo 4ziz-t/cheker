@@ -3,6 +3,8 @@ import asyncio
 import socket
 import time
 
+from app.ssh_probe import probe
+
 TCP_TIMEOUT = 4
 SSH_TIMEOUT = 5
 
@@ -39,74 +41,37 @@ async def check_port(ip: str, port: int):
 
 
 async def check_ssh(ip: str):
-    started = time.monotonic()
+    """SSH-проверка полным рукопожатием (до ответа сервера с host-ключом), см. ssh_probe.py.
 
-    def probe():
-        with socket.create_connection(
-            (ip, 22),
-            timeout=SSH_TIMEOUT
-        ) as sock:
-            sock.settimeout(SSH_TIMEOUT)
-
-            banner = bytearray()
-
-            while len(banner) < 255:
-                char = sock.recv(1)
-
-                if not char:
-                    break
-
-                if char == b"\n":
-                    break
-
-                if char != b"\r":
-                    banner.extend(char)
-
-                if banner.startswith(b"SSH-"):
-                    break
-
-            return banner.decode("ascii", errors="replace")
-
+    Только приветствие сервера — мало: ТСПУ пропускает его, а режет трафик дальше.
+    """
     try:
-        banner = await asyncio.wait_for(
-            asyncio.to_thread(probe),
-            timeout=SSH_TIMEOUT + 1
-        )
+        r = await asyncio.wait_for(asyncio.to_thread(probe, ip, 22, SSH_TIMEOUT, 12.0), timeout=20)
+    except asyncio.TimeoutError:
+        r = {"result": "blocked", "stage": "connect", "reason": "timeout", "text": "таймаут"}
 
-        elapsed = round(
-            (time.monotonic() - started) * 1000
-        )
-
-        if banner.startswith("SSH-"):
-            return {
-                "conclusion": "NOT_BLOCKED",
-            }
-
-        return {
-            "status": "no_ssh_banner",
-            "conclusion": "UNKNOWN",
-            "banner": banner,
-            "latency_ms": elapsed
-        }
-
-    except (socket.timeout, asyncio.TimeoutError):
-        return {
-            "status": "timeout",
-            "conclusion": "BLOCKED"
-        }
-
-    except ConnectionRefusedError:
-        return {
-            "status": "closed",
-            "conclusion": "UNKNOWN"
-        }
-
-    except OSError as e:
-        return {
-            "status": "error",
-            "conclusion": "UNKNOWN",
-            "error": str(e)
-        }
+    result = r["result"]
+    if result == "ok":
+        conclusion, status = "NOT_BLOCKED", "open"
+    elif result == "blocked":
+        conclusion = "BLOCKED"
+        status = "timeout" if r["stage"] == "connect" else f"{r['stage']}_{r.get('reason', 'timeout')}"
+    else:
+        conclusion = "UNKNOWN"
+        status = {"closed": "closed", "no_ssh": "no_ssh_banner"}.get(result, "error")
+    out = {
+        "conclusion": conclusion,
+        "status": status,
+        "stage": r.get("stage"),
+        "text": r.get("text"),
+        "probe": "handshake",
+    }
+    for key in ("banner", "latency_ms", "note"):
+        if r.get(key) is not None:
+            out[key] = r[key]
+    if result == "error":
+        out["error"] = r.get("text")
+    return out
 
 
 async def check_ip(ip: str, ports: list[int]):

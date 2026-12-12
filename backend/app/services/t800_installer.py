@@ -286,6 +286,15 @@ class _Installer:
             return f"API ответил HTTP {resp.status_code}"
         return None
 
+    @staticmethod
+    async def is_current(url: str) -> bool:
+        """Агент новой версии — проверяет SSH полным рукопожатием."""
+        try:
+            info = (await get_http().get(f"{url}/", timeout=10)).json()
+        except (httpx.HTTPError, ValueError):
+            return False
+        return isinstance(info, dict) and info.get("ssh_probe") == "handshake"
+
     async def use_existing(self, conn: asyncssh.SSHClientConnection) -> bool:
         """Агент уже стоит и работает — сохранить его в панели без переустановки. True — сохранили."""
         code, out = await self.run(conn, DETECT, 60, quiet=True)
@@ -302,6 +311,9 @@ class _Installer:
         reason = await self.probe(url, token)
         if reason:
             await self.log(f"Агент есть, но не отвечает как надо: {reason} — переустанавливаю")
+            return False
+        if not await self.is_current(url):
+            await self.log("Агент старой версии (проверяет только приветствие SSH) — обновляю")
             return False
         async with SessionLocal() as db:
             await t800_store.patch(

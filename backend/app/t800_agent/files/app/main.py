@@ -19,7 +19,7 @@ API_KEY = os.getenv("API_KEY", "")
 
 app = FastAPI(
     title="Russian IP Check API",
-    version="2.1.0"
+    version="2.2.0"
     # docs_url=None,
     # redoc_url=None,
     # openapi_url=None
@@ -141,7 +141,8 @@ def validate_ports(ports):
 async def root():
     return {
         "service": "Russian IP Check API",
-        "version": "2.1.0",
+        "version": "2.2.0",
+        "ssh_probe": "handshake",
         "status": "online"
     }
 
