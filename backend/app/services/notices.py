@@ -1,4 +1,5 @@
 """Тексты уведомлений в Telegram (HTML). Один формат для всех мест, где они отправляются."""
+import functools
 import html
 from urllib.parse import urlencode
 
@@ -65,6 +66,57 @@ def domain_link(domain: Domain) -> str:
     return _a(panel_url(f"/domains/{domain.id}"), f"<code>{esc(domain.name)}</code>")
 
 
+class TgMessage(str):
+    """Текст уведомления (HTML) + кнопка под ним: (подпись, ссылка) или None.
+
+    Это обычная строка, поэтому её можно передавать везде, где ждут текст; кнопку
+    прикрепляет events.record при отправке в Telegram.
+    """
+
+    button: tuple[str, str] | None
+
+    def __new__(cls, text: str, button: tuple[str, str] | None = None):
+        obj = super().__new__(cls, text)
+        obj.button = button
+        return obj
+
+
+def node_button(nodes: list[Node]) -> tuple[str, str] | None:
+    """Кнопка «Открыть ноду» — вкладка «Ноды» в Cheker, где показаны только эти ноды."""
+    if not nodes:
+        return None
+    url = panel_url("/nodes", {"only": ",".join(n.uuid for n in nodes), "title": ", ".join(n.name for n in nodes)})
+    if not url:
+        return None
+    return ("Открыть ноду" if len(nodes) == 1 else "Открыть ноды", url)
+
+
+async def domain_button(db: AsyncSession, domain: Domain) -> tuple[str, str] | None:
+    """Кнопка к сообщению о домене: его нода, а если ноды нет — страница домена."""
+    button = node_button(await _nodes_for(db, domain.name))
+    if button:
+        return button
+    url = panel_url(f"/domains/{domain.id}")
+    return ("Открыть домен", url) if url else None
+
+
+def _with_domain_button(fn):
+    """Сообщение о домене (db, domain, …) → TgMessage с кнопкой его ноды."""
+    @functools.wraps(fn)
+    async def wrapper(db: AsyncSession, domain: Domain, *args, **kwargs) -> TgMessage:
+        text = await fn(db, domain, *args, **kwargs)
+        return TgMessage(text, await domain_button(db, domain))
+    return wrapper
+
+
+def _with_node_button(fn):
+    """Сообщение о ноде (node, …) → TgMessage с кнопкой этой ноды."""
+    @functools.wraps(fn)
+    def wrapper(n: Node, *args, **kwargs) -> TgMessage:
+        return TgMessage(fn(n, *args, **kwargs), node_button([n]))
+    return wrapper
+
+
 def ip_counts(domain: Domain) -> tuple[int, int]:
     """(живых, всего) IP в списке домена."""
     return sum(1 for e in domain.ips if e.is_blocked is False), len(domain.ips)
@@ -74,14 +126,15 @@ def _head(emoji: str, title: str) -> str:
     return f"{emoji} <b>{esc(title)}</b>"
 
 
+@_with_domain_button
 async def ip_status(db: AsyncSession, domain: Domain, ip: str, blocked: bool, role: str, note: str = "") -> str:
     """⛔ IP в бане / 🟢 IP разбанен — с доменом и нодой (ссылка открывает ноду в Cheker)."""
     alive, total = ip_counts(domain)
     lines = [
         _head("⛔", "IP в бане") if blocked else _head("🟢", "IP разбанен"),
         f"🖥 IP: <code>{esc(ip)}</code> ({esc(role)})",
-        f"📍 Домен: {domain_link(domain)}",
-        f"📩 Нода: {await node_link(db, domain)}",
+        f"📍 Домен: <code>{esc(domain.name)}</code>",
+        f"📩 Нода: {esc(await node_name(db, domain.name))}",
         f"✅ Живых IP: {alive}/{total}",
     ]
     if note:
@@ -89,6 +142,7 @@ async def ip_status(db: AsyncSession, domain: Domain, ip: str, blocked: bool, ro
     return "\n".join(lines)
 
 
+@_with_domain_button
 async def switched(db: AsyncSession, domain: Domain, old_ip: str | None, new_ip: str) -> str:
     """IP в бане, A-запись переключена на живой."""
     alive, total = ip_counts(domain)
@@ -96,47 +150,50 @@ async def switched(db: AsyncSession, domain: Domain, old_ip: str | None, new_ip:
     unchecked = sum(1 for e in domain.ips if e.is_blocked is None)
     tail = "все IP проверены" if not unchecked else f"не проверено IP: {unchecked}"
     return "\n".join([
-        f"📩 Нода: {await node_link(db, domain)}",
-        f"📍 Домен: {domain_link(domain)}",
+        f"📩 Нода: {esc(await node_name(db, domain.name))}",
+        f"📍 Домен: <code>{esc(domain.name)}</code>",
         f"🖥 Замена IP: с <code>{esc(old_ip or '—')}</code> на <code>{esc(new_ip)}</code>",
         f"✅ Живых IP: {alive}/{total}",
         f"💬 Статус: осталось запасных IP — {spare} ({tail})",
     ])
 
 
+@_with_domain_button
 async def banned_no_ips(db: AsyncSession, domain: Domain) -> str:
     """🛑 Бан без замены — живых IP не осталось."""
     alive, total = ip_counts(domain)
     return "\n".join([
         _head("🛑", "Бан без замены"),
-        f"📩 Нода: {await node_link(db, domain)}",
-        f"📍 Домен: {domain_link(domain)}",
+        f"📩 Нода: {esc(await node_name(db, domain.name))}",
+        f"📍 Домен: <code>{esc(domain.name)}</code>",
         "🖥 Замена IP: нет живых IP",
         f"⛔ Живых IP: {alive}/{total}",
         "💬 Статус: нода заблокирована, добавьте IP",
     ])
 
 
+@_with_domain_button
 async def banned_no_switch(db: AsyncSession, domain: Domain, reason: str) -> str:
     """🟡 Нода забанена — сменить IP нельзя (автосмена выключена, нет API и т.п.)."""
     alive, total = ip_counts(domain)
     return "\n".join([
         _head("🟡", "Нода забанена"),
-        f"📩 Нода: {await node_link(db, domain)}",
-        f"📍 Домен: {domain_link(domain)}",
+        f"📩 Нода: {esc(await node_name(db, domain.name))}",
+        f"📍 Домен: <code>{esc(domain.name)}</code>",
         f"🖥 IP в бане: <code>{esc(domain.current_ip or domain.name)}</code>",
         f"✅ Живых IP: {alive}/{total}",
         f"💬 Статус: {esc(reason)}",
     ])
 
 
+@_with_domain_button
 async def speed_problem(db: AsyncSession, domain: Domain, ips: list[str], speed: str = "") -> str:
     """Ⓜ️ Проблемы со скоростью — IP не в бане, но трафик не идёт. Одно сообщение: падение + итог."""
     alive, total = ip_counts(domain)
     lines = [
         _head("Ⓜ️", "Проблемы со скоростью"),
-        f"📩 Нода: {await node_link(db, domain)}",
-        f"📍 Домен: {domain_link(domain)}",
+        f"📩 Нода: {esc(await node_name(db, domain.name))}",
+        f"📍 Домен: <code>{esc(domain.name)}</code>",
         f"🖥 IP: {', '.join(f'<code>{esc(ip)}</code>' for ip in ips) or '—'}",
         f"✅ Живых IP: {alive}/{total}",
     ]
@@ -149,12 +206,13 @@ async def speed_problem(db: AsyncSession, domain: Domain, ips: list[str], speed:
     return "\n".join(lines)
 
 
+@_with_domain_button
 async def speed_drop_no_check(db: AsyncSession, domain: Domain, speed: str) -> str:
     """📉 Упала скорость — у домена выключена «Проверка IP», поэтому IP не проверялся."""
     lines = [
         _head("📉", "Упала скорость ноды"),
-        f"📩 Нода: {await node_link(db, domain)}",
-        f"📍 Домен: {domain_link(domain)}",
+        f"📩 Нода: {esc(await node_name(db, domain.name))}",
+        f"📍 Домен: <code>{esc(domain.name)}</code>",
         f"🖥 IP: <code>{esc(domain.current_ip or domain.name)}</code>",
     ]
     if speed:
@@ -163,12 +221,13 @@ async def speed_drop_no_check(db: AsyncSession, domain: Domain, speed: str) -> s
     return "\n".join(lines)
 
 
+@_with_domain_button
 async def speed_check_failed(db: AsyncSession, domain: Domain, ip: str, speed: str, error: str) -> str:
     """⚠️ Скорость упала, а проверить IP не удалось (источники не ответили)."""
     lines = [
         _head("⚠️", "Скорость упала, проверить IP не удалось"),
-        f"📩 Нода: {await node_link(db, domain)}",
-        f"📍 Домен: {domain_link(domain)}",
+        f"📩 Нода: {esc(await node_name(db, domain.name))}",
+        f"📍 Домен: <code>{esc(domain.name)}</code>",
         f"🖥 IP: <code>{esc(ip)}</code>",
     ]
     if speed:
@@ -177,6 +236,7 @@ async def speed_check_failed(db: AsyncSession, domain: Domain, ip: str, speed: s
     return "\n".join(lines)
 
 
+@_with_node_button
 def node_down(n: Node, down_seconds: float) -> str:
     lines = [
         _head("🔴", "Нода недоступна!"),
@@ -193,6 +253,7 @@ def node_down(n: Node, down_seconds: float) -> str:
     return "\n".join(lines)
 
 
+@_with_node_button
 def node_up(n: Node, down_seconds: float | None) -> str:
     lines = [
         _head("🟢", "Нода снова на связи"),

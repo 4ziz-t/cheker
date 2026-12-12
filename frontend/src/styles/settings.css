@@ -411,3 +411,325 @@
   background: var(--accent-soft);
   box-shadow: inset 0 0 0 1px var(--accent);
 }
+
+/* ================= настройки: секции и строки ================= */
+/* блоки раскладываются в колонки без пустых мест (как плитка) */
+.sgrid {
+  columns: 2 380px;
+  column-gap: 14px;
+}
+.sgrid > * {
+  break-inside: avoid;
+  margin-bottom: 14px;
+  display: flex; /* иначе break-inside не работает у части браузеров */
+  width: 100%;
+}
+.sset--span {
+  column-span: all;
+}
+
+.sset {
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+.sset__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.sset__title {
+  flex: 1;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+}
+.sset__body {
+  display: flex;
+  flex-direction: column;
+}
+
+.srow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 52px;
+  padding: 8px 16px;
+}
+.srow + .srow {
+  border-top: 1px solid var(--border);
+}
+.srow--wide {
+  flex-wrap: wrap;
+}
+.srow--block {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  padding: 12px 16px;
+}
+.srow__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.srow__label {
+  font-size: 14px;
+  color: var(--text);
+}
+.srow__hint {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.srow__control {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+.srow__value {
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+
+/* компактное число с единицей */
+.snum {
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+  overflow: hidden;
+  transition: border-color 0.15s;
+}
+.snum:focus-within {
+  border-color: var(--accent);
+}
+.snum__input {
+  width: 72px;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.snum .snum__input {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+.snum__input:focus {
+  outline: none;
+}
+.snum__input--time {
+  width: auto;
+  text-align: left;
+  color-scheme: dark;
+}
+.snum__input--time:focus {
+  border-color: var(--accent);
+}
+.snum__suffix {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  border-left: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+/* без стрелок у числовых полей */
+.snum__input::-webkit-outer-spin-button,
+.snum__input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.snum__input[type='number'] {
+  -moz-appearance: textfield;
+}
+
+/* выбор варианта — таблетки */
+.sseg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+}
+.sseg__item {
+  height: 28px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.sseg__item:hover {
+  color: var(--text);
+}
+.sseg__item.is-on {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* переключатель в строке — без отступа под текст */
+.srow .toggle__track,
+.sset__head .toggle__track,
+.notify-item .toggle__track {
+  margin-top: 0;
+}
+
+/* источники */
+.source {
+  opacity: 1;
+}
+.source:not(.is-on) .sset__head {
+  border-bottom: none;
+}
+.source:not(.is-on) .sset__title {
+  color: var(--muted);
+}
+.source.is-on {
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
+}
+.source__desc {
+  margin: 0;
+  padding: 10px 16px 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.source:not(.is-on) .source__desc {
+  padding-bottom: 12px;
+}
+.source__status {
+  margin: 10px 16px 0;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--ok-soft);
+  color: var(--ok);
+  font-size: 12.5px;
+  border: none;
+}
+.source__status.is-bad {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.source .sset__body {
+  margin-top: 6px;
+  border-top: 1px solid var(--border);
+}
+.source .bs-advanced summary {
+  margin: 0;
+  font-size: 12.5px;
+}
+.source .bs-advanced .input {
+  margin-top: 8px;
+}
+
+/* уведомления по группам */
+.notify-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+}
+.notify-group {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 0 10px;
+}
+.notify-group + .notify-group {
+  border-left: 1px solid var(--border);
+}
+.notify-group__title {
+  padding: 8px 16px 6px;
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.notify-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 16px;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.notify-item:hover {
+  background: var(--surface-2);
+}
+
+/* интеграции: 3 карточки в ряд, затем 2 пошире, T-800 — во всю ширину; одной высоты в ряду */
+.integrations-grid {
+  grid-template-columns: repeat(6, 1fr);
+  align-items: stretch;
+}
+.integrations-grid > .integration {
+  grid-column: span 2;
+}
+.integrations-grid > .integration:nth-child(4),
+.integrations-grid > .integration:nth-child(5) {
+  grid-column: span 3;
+}
+.integrations-grid > .integration--wide {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 1100px) {
+  .integrations-grid > .integration,
+  .integrations-grid > .integration:nth-child(4),
+  .integrations-grid > .integration:nth-child(5) {
+    grid-column: span 3;
+  }
+  .integrations-grid > .integration.integration--wide,
+  .integrations-grid > .integration:nth-child(5) {
+    grid-column: 1 / -1;
+  }
+}
+/* строки в одну линию (короткие секции во всю ширину) */
+.sset--inline .sset__body {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+}
+.sset--inline .srow + .srow {
+  border-top: none;
+  border-left: 1px solid var(--border);
+}
+
+@media (max-width: 860px) {
+  .integrations-grid {
+    grid-template-columns: 1fr;
+  }
+  .integrations-grid > .integration,
+  .integrations-grid > .integration:nth-child(4),
+  .integrations-grid > .integration:nth-child(5),
+  .integrations-grid > .integration.integration--wide {
+    grid-column: auto;
+  }
+  .notify-group + .notify-group,
+  .sset--inline .srow + .srow {
+    border-left: none;
+    border-top: 1px solid var(--border);
+  }
+  .srow {
+    padding: 8px 14px;
+  }
+}

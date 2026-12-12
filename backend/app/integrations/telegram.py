@@ -31,18 +31,28 @@ def chat_ids() -> list[str]:
     return ids
 
 
-async def _send_one(client: httpx.AsyncClient, url: str, chat_id: str, text: str) -> str | None:
-    """Отправляет одному получателю. Возвращает текст ошибки или None."""
+async def _send_one(
+    client: httpx.AsyncClient, url: str, chat_id: str, text: str, button: tuple[str, str] | None = None
+) -> str | None:
+    """Отправляет одному получателю. Возвращает текст ошибки или None.
+
+    button — (подпись, ссылка): кнопка под сообщением. Если Telegram её не принял
+    (например, адрес панели ему не нравится), сообщение уходит без кнопки.
+    """
+    payload = {
+        "chat_id": chat_id,
+        "text": text[:4000],
+        "parse_mode": "HTML",
+        "disable_web_page_preview": True,
+    }
+    if button:
+        payload["reply_markup"] = {"inline_keyboard": [[{"text": button[0], "url": button[1]}]]}
     try:
-        resp = await client.post(
-            url,
-            json={
-                "chat_id": chat_id,
-                "text": text[:4000],
-                "parse_mode": "HTML",
-                "disable_web_page_preview": True,
-            },
-        )
+        resp = await client.post(url, json=payload)
+        if button and resp.status_code == 400 and "button" in resp.text.lower():
+            log.warning("Telegram не принял кнопку %s — отправляю без неё: %s", button[1], resp.text[:200])
+            payload.pop("reply_markup")
+            resp = await client.post(url, json=payload)
     except httpx.HTTPError as e:
         return f"сетевая ошибка: {e}"
     if resp.status_code != 200:
@@ -69,7 +79,9 @@ def _split(text: str, limit: int = 3900) -> list[str]:
     return parts
 
 
-async def send_message(text: str, client: httpx.AsyncClient | None = None) -> int:
+async def send_message(
+    text: str, client: httpx.AsyncClient | None = None, button: tuple[str, str] | None = None
+) -> int:
     """Отправляет сообщение всем получателям. Возвращает, скольким дошло.
 
     Если хоть одному не дошло — TelegramError с подробностями (остальным всё равно отправлено).
@@ -84,8 +96,9 @@ async def send_message(text: str, client: httpx.AsyncClient | None = None) -> in
     failed = []
     parts = _split(text)
     for chat_id in ids:
-        for part in parts:
-            err = await _send_one(client, url, chat_id, part)
+        for i, part in enumerate(parts):
+            # кнопка — под последней частью длинного сообщения
+            err = await _send_one(client, url, chat_id, part, button if i == len(parts) - 1 else None)
             if err:
                 failed.append(f"{chat_id}: {err}")
                 log.warning("Telegram %s: %s", chat_id, err)

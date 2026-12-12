@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { settingsApi } from '../api/index.js';
 import BschekOperatorPicker, { countCovered } from './BschekOperatorPicker.jsx';
+import { Num, Row } from './SettingRow.jsx';
 import Spinner from './Spinner.jsx';
 
 export default function BschekSettings({ form, set }) {
@@ -35,23 +36,20 @@ export default function BschekSettings({ form, set }) {
     );
 
   return (
-    <div className="form">
-      <span className="field__hint">Операторы для автоматических проверок (после падения скорости ноды).</span>
-      {error && <span className="field__hint text-warn">Список операторов недоступен: {error}</span>}
-      {!units && !error && <Spinner size={16} />}
-      {units && (
-        <BschekOperatorPicker units={units} value={selected} onChange={(v) => set('bschek_units', v)} />
-      )}
-
-      <p className="field__hint">
-        Цифра у оператора — сколько его округов сейчас доступно; каждый округ — отдельное списание. Под текущий выбор
-        подходит единиц: <b>{countCovered(units, selected)}</b>
-        {!selected.length && ' — ничего не выбрано, проверка не пойдёт'}.
-      </p>
-
-      <details className="bs-advanced">
-        <summary>Точная настройка (ключи оператор|округ|БС)</summary>
-        <label className="field">
+    <>
+      <div className="srow srow--block">
+        <div className="srow__text">
+          <span className="srow__label">Операторы для автопроверок</span>
+          <span className="srow__hint">
+            Каждый округ — отдельное списание. Под выбор подходит единиц: <b>{countCovered(units, selected)}</b>
+            {!selected.length && ' — ничего не выбрано, проверка не пойдёт'}
+          </span>
+        </div>
+        {error && <span className="srow__hint text-warn">Список операторов недоступен: {error}</span>}
+        {!units && !error && <Spinner size={16} />}
+        {units && <BschekOperatorPicker units={units} value={selected} onChange={(v) => set('bschek_units', v)} />}
+        <details className="bs-advanced">
+          <summary>Точная настройка (оператор|округ|БС)</summary>
           <input
             className="input mono"
             value={text}
@@ -60,26 +58,11 @@ export default function BschekSettings({ form, set }) {
             placeholder="mts|*|off, beeline|цфо|on"
             spellCheck={false}
           />
-          <span className="field__hint">
-            Через запятую. Например «mts|цфо|off» — только МТС в ЦФО без БС, «*|*|on» — все операторы с БС.
-          </span>
-        </label>
-      </details>
-
-      <label className="field">
-        <span className="field__label">Бан, если порт недоступен у</span>
-        <div className="input-suffix">
-          <input
-            className="input"
-            type="number"
-            min={1}
-            max={100}
-            value={form.bschek_fail_percent ?? ''}
-            onChange={(e) => set('bschek_fail_percent', e.target.value === '' ? '' : Number(e.target.value))}
-          />
-          <span>% единиц и более</span>
-        </div>
-      </label>
-    </div>
+        </details>
+      </div>
+      <Row label="Бан, если порт недоступен у" hint="доля выбранных единиц">
+        <Num value={form.bschek_fail_percent} onChange={(v) => set('bschek_fail_percent', v)} min={1} max={100} suffix="%" />
+      </Row>
+    </>
   );
 }

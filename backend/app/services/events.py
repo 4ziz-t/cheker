@@ -36,7 +36,8 @@ async def record(
         if notify_map.get(type, False):
             text = tg_text or f"{emoji or LEVEL_EMOJI.get(level, '')} <b>{esc(title)}</b>\n{esc(message)}".strip()
             try:
-                await telegram.send_message(text)
+                # кнопка под сообщением (например «Открыть ноду»), если текст её несёт
+                await telegram.send_message(text, button=getattr(tg_text, "button", None))
             except telegram.TelegramError as e:
                 log.warning("Не удалось отправить уведомление: %s", e)
     return ev
