@@ -181,6 +181,16 @@ class T800Checker(BaseChecker):
         threshold = float(self.options.get("t800_fail_percent") or 100)
         failing = fail_pct >= threshold
 
+        # из Европы сервер прислал приветствие SSH, но дальше трафик встал/сброшен — сервер жив,
+        # просто SSH режется и оттуда тоже. Это бан, а не «сервер не работает»
+        eu_alive = europe["state"] == FAIL and europe.get("stage") in ("version", "kex_reply")
+        details["europe_alive"] = eu_alive
+
+        if failing and eu_alive:
+            details["status"] = "blocked"
+            details["verdict"] = "SSH отвечает, но дальше приветствия режется — из ваших локаций и из Европы"
+            return CheckResult(self.name, True, details=details)
+
         if europe["state"] == FAIL:
             if failing:
                 details["status"] = "down"

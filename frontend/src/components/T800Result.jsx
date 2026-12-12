@@ -102,13 +102,17 @@ export default function T800Result({ d, compact = false }) {
             {europe?.state === 'ok' ? 'открывается' : europe?.state === 'fail' ? 'не открывается' : europe?.text || '—'}
           </span>
           <span className="muted small">
-            {europe?.state === 'ok' ? 'значит, сам сервер работает' : 'сервер может не работать'}
+            {europe?.state === 'ok'
+              ? 'значит, сам сервер работает'
+              : d.europe_alive
+                ? 'сервер отвечает, дальше SSH режется'
+                : 'сервер может не работать'}
           </span>
         </div>
         <div className="atlas-stat">
           <span className="atlas-stat__label">Проверка</span>
           <span className="atlas-stat__value">SSH :{d.port || 22}</span>
-          <span className="muted small">баннер SSH за 5 с</span>
+          <span className="muted small">рукопожатие SSH</span>
         </div>
       </div>
 
