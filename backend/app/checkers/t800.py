@@ -40,10 +40,11 @@ SSH_PORT = 22
 SSH_TIMEOUT = 5.0
 REMOTE_TIMEOUT = 30.0  # полное рукопожатие SSH на агенте занимает до ~17 с (на одну попытку)
 EUROPE_NAME = "Европа"
-# Одна попытка иногда срывается и без бана: sshd под атакой ботов обрывает часть новых подключений
-# (MaxStartups, fail2ban), теряются пакеты. Поэтому неудачную точку проверяем ещё раз:
-# «не открывается» — только если сорвались все попытки; хоть одна прошла — открывается.
+# Одна попытка иногда срывается и без бана (sshd под атакой ботов обрывает часть подключений,
+# теряются пакеты), а иногда проходит и при бане. Поэтому каждая точка проверяется 3 раза:
+# не подключилась 2 раза из 3 — «не открывается», иначе — «открывается».
 ATTEMPTS = 3
+FAILS_TO_BLOCK = 2
 RETRY_PAUSE = 2.0  # с между попытками
 
 OK, FAIL, NONE, ERROR = "ok", "fail", "none", "error"
@@ -145,23 +146,42 @@ async def check_ssh_remote(client: httpx.AsyncClient, loc: dict[str, str], ip: s
 
 
 async def _with_retry(run) -> dict[str, Any]:
-    """Проверить точку; при неудаче (не открывается / агент не ответил) — повторить, до ATTEMPTS раз.
+    """Проверить точку 3 раза: не подключилась 2 раза из 3 — «не открывается», иначе — «открывается».
 
-    Открылась хоть раз — открывается. Порт закрыт / не SSH / устаревший агент — не повторяем.
+    Как только исход ясен (2 неудачи или 2 успеха), третью попытку не делаем — она ничего не изменит.
+    Агент не ответил — попытка не засчитывается ни туда, ни сюда.
+    Порт закрыт / не SSH / устаревший агент — судить нельзя, сразу возвращаем как есть.
     """
-    result = await run()
-    attempts = 1
-    while result["state"] in (FAIL, ERROR) and attempts < ATTEMPTS:
-        await asyncio.sleep(RETRY_PAUSE)
-        result = await run()
-        attempts += 1
-    result["attempts"] = attempts
-    if attempts > 1:
-        if result["state"] == OK:
-            result["text"] = f"{result.get('text') or 'SSH отвечает'} (с {attempts}-й попытки)"
-        elif result["state"] == FAIL:
-            result["text"] = f"{result.get('text') or 'не открывается'} ({attempts} попытки подряд)"
-    return result
+    results: list[dict[str, Any]] = []
+    for i in range(ATTEMPTS):
+        if i:
+            await asyncio.sleep(RETRY_PAUSE)
+        r = await run()
+        if r["state"] == NONE:
+            r["attempts"] = i + 1
+            return r
+        results.append(r)
+        fails = sum(1 for x in results if x["state"] == FAIL)
+        oks = sum(1 for x in results if x["state"] == OK)
+        if fails >= FAILS_TO_BLOCK or oks > ATTEMPTS - FAILS_TO_BLOCK:
+            break
+
+    fails = [x for x in results if x["state"] == FAIL]
+    oks = [x for x in results if x["state"] == OK]
+    n = len(results)
+    if len(fails) >= FAILS_TO_BLOCK:
+        out = dict(fails[-1])
+        out["text"] = f"{out.get('text') or 'не открывается'} ({len(fails)} из {n} попыток не прошли)"
+    elif oks:
+        out = dict(oks[-1])
+        if fails:
+            out["text"] = f"{out.get('text') or 'SSH отвечает'} ({len(fails)} из {n} попыток не прошла)"
+    else:
+        out = dict(results[-1])  # агент так и не ответил
+    out["attempts"] = n
+    out["attempts_ok"] = len(oks)
+    out["attempts_fail"] = len(fails)
+    return out
 
 
 @register_checker
