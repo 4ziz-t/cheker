@@ -115,9 +115,11 @@ async def tool_check(data: ToolCheckIn, db: AsyncSession = Depends(get_db)):
     registry = all_checkers()
     if data.checker not in registry:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Неизвестный источник")
+    cfg = dict(await settings_service.get_all(db))
+    if data.checker not in cfg["enabled_checkers"]:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Этот источник выключен в настройках")
     ip, domain, source = await _resolve_target(data.target.strip())
 
-    cfg = dict(await settings_service.get_all(db))
     port = data.port or cfg["tcp_check_port"]
     if data.units is not None:
         units = [u.strip() for u in data.units if u.strip()]

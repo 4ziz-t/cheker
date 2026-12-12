@@ -22,7 +22,7 @@ from app.core.database import SessionLocal
 from app.core.http import get_http
 from app.models import Domain
 from app.services import settings_service
-from app.services.ip_check import aggregate_stored
+from app.services.ip_check import aggregate_stored, effective_checkers
 
 log = logging.getLogger(__name__)
 
@@ -63,6 +63,8 @@ async def t800_sweep() -> tuple[int, int]:
     try:
         async with SessionLocal() as db:
             cfg = await settings_service.get_all(db)
+            if "t800" not in cfg["enabled_checkers"]:
+                return 0, 0  # T-800 выключен в настройках — не проверяем им вообще
             hidden = await hidden_domain_names(db)
             domains = [
                 d for d in (await db.execute(select(Domain).where(Domain.enabled.is_(True)))).scalars().all()
@@ -98,7 +100,7 @@ async def t800_sweep() -> tuple[int, int]:
                         details["t800"] = {"blocked": r.blocked, "error": r.error, **r.details}
                         entry.details = json.dumps(details, ensure_ascii=False)
 
-                        names = entry.checker_list or list(cfg["enabled_checkers"])
+                        names = effective_checkers(entry.checker_list, cfg["enabled_checkers"])
                         if "t800" not in names:
                             continue  # T-800 для этого IP выключен — ответ только для справки
                         flipped = (

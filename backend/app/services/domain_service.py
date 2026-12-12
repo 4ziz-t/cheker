@@ -22,7 +22,7 @@ from app.models.domain import DomainKind, DomainSource, DomainStatus
 from app.schemas import is_ipv4
 from app.services import settings_service
 from app.services.events import errors, record
-from app.services.ip_check import AggregatedResult, IPCheckCache, aggregate_stored
+from app.services.ip_check import AggregatedResult, IPCheckCache, aggregate_stored, effective_checkers
 
 log = logging.getLogger(__name__)
 
@@ -549,16 +549,16 @@ async def set_ip_checkers(db: AsyncSession, domain: Domain, ip: str, checkers: l
     entry = next((e for e in domain.ips if e.ip == ip), None)
     if entry is None:
         raise ValueError("IP нет в списке домена")
-    registry = all_checkers()
+    cfg = await settings_service.get_all(db)
+    enabled = list(cfg["enabled_checkers"])
     if checkers is not None:
-        checkers = [c for c in dict.fromkeys(checkers) if c in registry]
+        checkers = [c for c in dict.fromkeys(checkers) if c in enabled]
         if not checkers:
             raise ValueError("Выберите хотя бы одну проверку")
-    cfg = await settings_service.get_all(db)
     async with domain_lock(domain.id):
         entry.checkers = json.dumps(checkers) if checkers else None
         await db.commit()
-        names = checkers or list(cfg["enabled_checkers"])
+        names = effective_checkers(checkers, enabled)
         try:
             stored = json.loads(entry.details) if entry.details else {}
         except ValueError:
@@ -748,7 +748,7 @@ async def check_reserves() -> int:
     return checked
 
 
-async def recompute_stored(db: AsyncSession) -> int:
+async def recompute_stored(db: AsyncSession, current_changed_ids: list[int] | None = None) -> int:
     """Пересчитать итог IP по уже сохранённым ответам источников (без новых запросов).
 
     Нужно после смены правил: пометка «в реестре» в Red Atlas больше не бан,
@@ -777,7 +777,7 @@ async def recompute_stored(db: AsyncSession) -> int:
                 atlas["blocked"] = fail >= threshold
                 atlas["verdict"] = "не открывается из России" if atlas["blocked"] else "открывается из России"
                 entry.details = json.dumps(details, ensure_ascii=False)
-            res = aggregate_stored(entry.ip, details, entry.checker_list or list(cfg["enabled_checkers"]))
+            res = aggregate_stored(entry.ip, details, effective_checkers(entry.checker_list, cfg["enabled_checkers"]))
             if res is None or res.blocked is None or res.blocked == entry.is_blocked:
                 continue
             entry.is_blocked = res.blocked
@@ -786,6 +786,8 @@ async def recompute_stored(db: AsyncSession) -> int:
             if entry.ip == d.current_ip:
                 current_changed = True
         if current_changed and d.name not in hidden:
+            if current_changed_ids is not None:
+                current_changed_ids.append(d.id)
             cur = next((e for e in d.ips if e.ip == d.current_ip), None)
             if cur is not None and cur.is_blocked is False and d.status in (
                 DomainStatus.BLOCKED, DomainStatus.NO_IPS, DomainStatus.UNKNOWN

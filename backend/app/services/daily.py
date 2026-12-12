@@ -19,7 +19,7 @@ from app.core.timeutils import utcnow
 from app.models import Domain
 from app.models.domain import DomainKind
 from app.services import settings_service
-from app.services.ip_check import aggregate_stored, check_ip
+from app.services.ip_check import aggregate_stored, check_ip, effective_checkers
 
 log = logging.getLogger(__name__)
 
@@ -79,7 +79,7 @@ async def atlas_sweep() -> tuple[dict[int, DomainStat], float]:
                     if fresh is not None:
                         details["atlas"] = fresh
                     # итог — по всем выбранным для IP источникам (свежий Red Atlas + прошлые ответы остальных)
-                    agg = aggregate_stored(entry.ip, details, entry.checker_list or list(cfg["enabled_checkers"]))
+                    agg = aggregate_stored(entry.ip, details, effective_checkers(entry.checker_list, cfg["enabled_checkers"]))
                     entry.details = json.dumps(details, ensure_ascii=False)
                     entry.last_checked_at = utcnow()
                     if agg is not None and agg.blocked is not None:

@@ -333,8 +333,14 @@ function loadSources() {
 function IpTool() {
   const [target, setTarget] = useState('');
   const [port, setPort] = useState('');
-  const [sources, setSources] = useState(loadSources);
+  const [picked, setSources] = useState(loadSources);
+  // источники, включённые в настройках: выключенные здесь не показываются
+  const [enabled, setEnabled] = useState(null);
   const checks = { atlas: useCheck(), latencylab: useCheck(), bschek: useCheck(), t800: useCheck() };
+  const available = enabled ? SOURCES.filter((src) => enabled.includes(src.key)) : [];
+  const chosen = picked.filter((k) => available.some((src) => src.key === k));
+  // выбранные раньше источники выключили в настройках — берём первый доступный
+  const sources = chosen.length || !available.length ? chosen : [available[0].key];
 
   const [units, setUnits] = useState(null);
   const [unitsError, setUnitsError] = useState('');
@@ -348,25 +354,28 @@ function IpTool() {
       .catch((e) => setUnitsError(e.message));
     settingsApi
       .get()
-      .then((s) => setSelected(s.values.bschek_units || []))
-      .catch(() => {});
+      .then((s) => {
+        setSelected(s.values.bschek_units || []);
+        setEnabled(s.values.enabled_checkers || []);
+      })
+      .catch(() => setEnabled(SOURCES.map((src) => src.key)));
   }, []);
 
   const value = target.trim();
   const covered = countCovered(units, selected);
-  const busy = SOURCES.some((src) => checks[src.key].busy);
+  const busy = available.some((src) => checks[src.key].busy);
 
   const toggleSource = (key) => {
-    setSources((prev) => {
-      const next = prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key];
-      const ordered = SOURCES.map((src) => src.key).filter((k) => next.includes(k));
-      try {
-        localStorage.setItem(SOURCES_KEY, JSON.stringify(ordered));
-      } catch {
-        /* не сохранилось — не страшно */
-      }
-      return ordered;
-    });
+    // выбор выключенных в настройках источников сохраняем — вернутся, если их включат
+    const hidden = picked.filter((k) => !available.some((src) => src.key === k));
+    const next = sources.includes(key) ? sources.filter((k) => k !== key) : [...sources, key];
+    const ordered = SOURCES.map((src) => src.key).filter((k) => next.includes(k) || hidden.includes(k));
+    try {
+      localStorage.setItem(SOURCES_KEY, JSON.stringify(ordered));
+    } catch {
+      /* не сохранилось — не страшно */
+    }
+    setSources(ordered);
   };
 
   const runOne = (key) =>
@@ -387,7 +396,7 @@ function IpTool() {
   };
 
   // общий итог по уже пришедшим ответам (observation-only в голосование не входят)
-  const done = SOURCES.map((src) => ({ ...src, r: checks[src.key].result })).filter((x) => x.r);
+  const done = available.map((src) => ({ ...src, r: checks[src.key].result })).filter((x) => x.r);
   const voting = done.filter((x) => !OBSERVATION_ONLY.has(x.key));
   const first = done[0]?.r;
   const banned = voting.filter((x) => x.r.blocked === true);
@@ -415,7 +424,7 @@ function IpTool() {
             }`,
           };
 
-  const shown = SOURCES.filter((src) => {
+  const shown = available.filter((src) => {
     const c = checks[src.key];
     return c.busy || c.result || c.error;
   });
@@ -470,7 +479,7 @@ function IpTool() {
       </form>
 
       <div className="ipt-sources" role="group" aria-label="Источники проверки">
-        {SOURCES.map((src) => {
+        {available.map((src) => {
           const on = sources.includes(src.key);
           const c = checks[src.key];
           const state = c.busy ? 'busy' : c.result ? (c.result.blocked === true ? 'bad' : c.result.blocked === false ? 'ok' : 'warn') : c.error ? 'warn' : '';

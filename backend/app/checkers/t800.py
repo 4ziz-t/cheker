@@ -38,8 +38,13 @@ from app.core import ssh_probe, t800_store
 
 SSH_PORT = 22
 SSH_TIMEOUT = 5.0
-REMOTE_TIMEOUT = 30.0  # полное рукопожатие SSH на агенте занимает до ~17 с
+REMOTE_TIMEOUT = 30.0  # полное рукопожатие SSH на агенте занимает до ~17 с (на одну попытку)
 EUROPE_NAME = "Европа"
+# Одна попытка иногда срывается и без бана: sshd под атакой ботов обрывает часть новых подключений
+# (MaxStartups, fail2ban), теряются пакеты. Поэтому неудачную точку проверяем ещё раз:
+# «не открывается» — только если сорвались все попытки; хоть одна прошла — открывается.
+ATTEMPTS = 3
+RETRY_PAUSE = 2.0  # с между попытками
 
 OK, FAIL, NONE, ERROR = "ok", "fail", "none", "error"
 OUTDATED_TEXT = "агент устарел — нажмите «Переустановить» в Интеграциях → T-800"
@@ -139,6 +144,26 @@ async def check_ssh_remote(client: httpx.AsyncClient, loc: dict[str, str], ip: s
     return {**out, "state": NONE, "text": str(text)}
 
 
+async def _with_retry(run) -> dict[str, Any]:
+    """Проверить точку; при неудаче (не открывается / агент не ответил) — повторить, до ATTEMPTS раз.
+
+    Открылась хоть раз — открывается. Порт закрыт / не SSH / устаревший агент — не повторяем.
+    """
+    result = await run()
+    attempts = 1
+    while result["state"] in (FAIL, ERROR) and attempts < ATTEMPTS:
+        await asyncio.sleep(RETRY_PAUSE)
+        result = await run()
+        attempts += 1
+    result["attempts"] = attempts
+    if attempts > 1:
+        if result["state"] == OK:
+            result["text"] = f"{result.get('text') or 'SSH отвечает'} (с {attempts}-й попытки)"
+        elif result["state"] == FAIL:
+            result["text"] = f"{result.get('text') or 'не открывается'} ({attempts} попытки подряд)"
+    return result
+
+
 @register_checker
 class T800Checker(BaseChecker):
     name = "t800"
@@ -147,7 +172,10 @@ class T800Checker(BaseChecker):
 
     async def check(self, ip: str, port: int | None = None) -> CheckResult:
         locs = remote_locations()
-        tasks = [check_ssh_local(ip), *(check_ssh_remote(self.client, loc, ip) for loc in locs)]
+        tasks = [
+            _with_retry(lambda: check_ssh_local(ip)),
+            *(_with_retry(lambda loc=loc: check_ssh_remote(self.client, loc, ip)) for loc in locs),
+        ]
         europe, *remote = await asyncio.gather(*tasks)
 
         points: list[dict[str, Any]] = [{"name": EUROPE_NAME, "kind": "control", **europe}]

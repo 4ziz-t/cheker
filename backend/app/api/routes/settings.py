@@ -58,8 +58,19 @@ async def update_settings(data: SettingsUpdate, db: AsyncSession = Depends(get_d
         current = await settings_service.get(db, "notify")
         patch["notify"] = {**current, **{k: v for k, v in patch["notify"].items()
                                          if k in settings_service.EVENT_TYPES}}
+    before = await settings_service.get(db, "enabled_checkers")
     values = await settings_service.update(db, patch)
     scheduler.wake()
+    if "enabled_checkers" in patch and list(values["enabled_checkers"]) != list(before):
+        # источник выключили/включили — итог IP пересчитываем по ответам оставшихся источников;
+        # где поменялся итог текущего IP — обычная проверка домена (уведомление, смена IP)
+        from app.core.tasks import spawn
+        from app.services.domain_service import check_many, recompute_stored
+
+        changed_ids: list[int] = []
+        await recompute_stored(db, changed_ids)
+        if changed_ids:
+            spawn(check_many(changed_ids))
     return {"values": values}
 
 

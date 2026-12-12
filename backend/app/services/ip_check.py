@@ -49,6 +49,19 @@ class AggregatedResult:
         }
 
 
+def effective_checkers(custom: list[str] | None, enabled: list[str]) -> list[str]:
+    """Источники для IP: свои (выбраны на странице домена) или общие — но только включённые в настройках.
+
+    Источник, выключенный в настройках, не запускается и не голосует нигде, даже если он
+    остался в «своих» у отдельного IP. Если из своих не осталось ни одного — берутся общие.
+    """
+    if custom:
+        names = [c for c in custom if c in enabled]
+        if names:
+            return names
+    return list(enabled)
+
+
 def _with_observation(names: list[str]) -> list[str]:
     """Добавить observation-only источники ко всем проверкам IP.
 
@@ -89,7 +102,7 @@ class IPCheckCache:
 
         Observation-only всегда добавляются поверх выбранных — только для наблюдения.
         """
-        names = _with_observation(list(checkers) if checkers else list(self.checker_names))
+        names = _with_observation(effective_checkers(checkers, self.checker_names))
         port = port or self.default_port
         key = (ip, port, tuple(names))
         if key in self._cache:

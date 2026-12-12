@@ -51,12 +51,12 @@ function SwitchRow({ icon: Icon, label, checked, disabled, onChange, child }) {
 
 function IpDetails({ ip, checkers, defaults, saving, onChange }) {
   const details = ip.details || {};
-  const custom = Array.isArray(ip.checkers) && ip.checkers.length > 0;
+  // только источники, включённые в настройках (defaults): выключенные нигде не показываются
+  const names = checkers.map((c) => c.name).filter((n) => defaults.includes(n));
+  const own = Array.isArray(ip.checkers) ? ip.checkers.filter((n) => names.includes(n)) : [];
+  const custom = own.length > 0;
   const observation = new Set(checkers.filter((c) => c.observation_only).map((c) => c.name));
-  const active = custom ? ip.checkers : defaults;
-  // все известные источники + те, по которым есть старые ответы
-  const names = [...checkers.map((c) => c.name)];
-  Object.keys(details).forEach((n) => n !== 'none' && !names.includes(n) && names.push(n));
+  const active = custom ? own : defaults;
   if (!names.length) return null;
   const title = (n) => checkers.find((c) => c.name === n)?.title || CHECKER_TITLES[n] || n;
 
