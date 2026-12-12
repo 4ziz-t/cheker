@@ -753,7 +753,7 @@ export default function Dashboard() {
                   <ul className="attention">
                     {data.nodes.offline.map((n) => (
                       <li key={n.uuid}>
-                        <Link to="/nodes" className="attention__item attention__item--bad">
+                        <Link to={onlyLink('/nodes', [n.uuid], n.name)} className="attention__item attention__item--bad">
                           <span className="attention__icon">
                             <IconServer size={18} />
                           </span>
