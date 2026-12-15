@@ -585,6 +585,88 @@ function IpTool() {
   );
 }
 
+/** Сколько показывать ошибку, прежде чем она скроется сама. */
+const ERROR_AUTOHIDE_MS = 60_000;
+const DISMISSED_KEY = 'cheker.dashboard.dismissedErrors';
+
+function loadDismissed() {
+  try {
+    const v = JSON.parse(localStorage.getItem(DISMISSED_KEY) || '{}');
+    return v && typeof v === 'object' ? v : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Красные уведомления об ошибках API. Закрываются крестиком или сами через минуту.
+ * Скрытая ошибка не возвращается, пока не изменится её текст; пропавшие с сервера забываются.
+ * Ошибки с одинаковым текстом показываются одним уведомлением.
+ */
+function ActiveErrors({ errors }) {
+  // одинаковый текст от разных модулей (например, Remnawave недоступна для нод и для трафика) — одно уведомление
+  const list = [...new Map((errors || []).map((e) => [e.message, e])).values()];
+  const sig = (e) => e.message;
+  const [dismissed, setDismissed] = useState(loadDismissed);
+
+  const save = (next) => {
+    setDismissed(next);
+    try {
+      localStorage.setItem(DISMISSED_KEY, JSON.stringify(next));
+    } catch {
+      /* хранилище недоступно — скроем до перезагрузки */
+    }
+  };
+  const hide = (e) => save({ ...dismissed, [sig(e)]: Date.now() });
+
+  // ошибки, которых на сервере уже нет, из списка скрытых убираем
+  const current = list.map(sig).join('\n');
+  useEffect(() => {
+    if (!errors) return;
+    const alive = new Set(current ? current.split('\n') : []);
+    const kept = Object.fromEntries(Object.entries(dismissed).filter(([k]) => alive.has(k)));
+    if (Object.keys(kept).length !== Object.keys(dismissed).length) save(kept);
+  }, [current]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const visible = list.filter((e) => !dismissed[sig(e)]);
+  const hiddenCount = list.length - visible.length;
+
+  // автоскрытие: каждая показанная ошибка исчезает через ERROR_AUTOHIDE_MS
+  const visibleSig = visible.map(sig).join('\n');
+  useEffect(() => {
+    if (!visibleSig) return undefined;
+    const timer = setTimeout(() => {
+      const next = { ...loadDismissed() };
+      visibleSig.split('\n').forEach((k) => {
+        next[k] = Date.now();
+      });
+      save(next);
+    }, ERROR_AUTOHIDE_MS);
+    return () => clearTimeout(timer);
+  }, [visibleSig]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!list.length) return null;
+  return (
+    <>
+      {visible.map((e) => (
+        <div key={sig(e)} className="alert alert--bad alert--closable" role="alert">
+          <IconAlert size={18} />
+          <span>{e.message}</span>
+          <button type="button" className="alert__close" aria-label="Скрыть" title="Скрыть" onClick={() => hide(e)}>
+            <IconX size={16} />
+          </button>
+          <span className="alert__timer" style={{ animationDuration: `${ERROR_AUTOHIDE_MS}ms` }} aria-hidden="true" />
+        </div>
+      ))}
+      {hiddenCount > 0 && (
+        <button type="button" className="alert-restore" onClick={() => save({})}>
+          Скрыто ошибок: {hiddenCount} — показать
+        </button>
+      )}
+    </>
+  );
+}
+
 export default function Dashboard() {
   const toast = useToast();
   const { data, error, loading, reload } = usePolling(dashboardApi.get, 15000);
@@ -680,12 +762,7 @@ export default function Dashboard() {
           </span>
         </div>
       )}
-      {st?.active_errors?.map((e) => (
-        <div key={e.key} className="alert alert--bad">
-          <IconAlert size={18} />
-          <span>{e.message}</span>
-        </div>
-      ))}
+      <ActiveErrors errors={st?.active_errors} />
 
       {data && (
         <>

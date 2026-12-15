@@ -259,7 +259,7 @@ export default function Settings({ onLogout }) {
               </Link>
             }
           >
-            <Row label="Следить за трафиком" hint="выключено — Cheker не опрашивает пользователей и не шлёт уведомления">
+            <Row label="Следить за трафиком">
               <Switch checked={form.traffic_enabled} onChange={(v) => set('traffic_enabled', v)} label="Следить за трафиком" />
             </Row>
             {form.traffic_enabled && (
