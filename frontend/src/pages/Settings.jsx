@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { dashboardApi, settingsApi } from '../api/index.js';
 import { IconLogout, IconSend } from '../components/Icons.jsx';
 import IntegrationsPanel from '../components/IntegrationsPanel.jsx';
@@ -37,6 +37,7 @@ const NOTIFY_GROUPS = [
     title: 'IP и домены',
     keys: ['ip_blocked', 'ip_unblocked', 'ip_switched_auto', 'ip_switched_manual', 'no_available_ips', 'dns_changed', 'domain_imported'],
   },
+  { title: 'Пользователи', keys: ['traffic_heavy'] },
   { title: 'Система', keys: ['integration_error', 'security', 'daily_summary'] },
 ];
 
@@ -73,6 +74,14 @@ export default function Settings({ onLogout }) {
     load();
     loadCheckerStatus();
   }, []);
+
+  // ссылка вида /settings?tab=monitoring#traffic — прокрутить к нужному блоку, когда он появится
+  const hash = typeof window !== 'undefined' ? window.location.hash.slice(1) : '';
+  useEffect(() => {
+    if (!form || !hash) return undefined;
+    const t = setTimeout(() => document.getElementById(hash)?.scrollIntoView({ block: 'start' }), 50);
+    return () => clearTimeout(t);
+  }, [!!form, tab, hash]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const dirty = useMemo(() => JSON.stringify(form) !== JSON.stringify(saved), [form, saved]);
   const set = (key, value) => setForm((f) => ({ ...f, [key]: value }));
@@ -225,6 +234,63 @@ export default function Settings({ onLogout }) {
             <Row label="Сверять A-записи с DNS" hint="увидит IP, сменённый у хостера">
               <Num value={form.dns_refresh_minutes} onChange={(v) => set('dns_refresh_minutes', v)} min={1} max={1440} suffix="мин" />
             </Row>
+          </Section>
+
+          <Section
+            id="traffic"
+            title="Трафик пользователей"
+            className="sset--span"
+            actions={
+              <Link to="/traffic" className="btn btn--sm btn--ghost">
+                Открыть
+              </Link>
+            }
+          >
+            <Row label="Следить за трафиком" hint="выключено — Cheker не опрашивает пользователей и не шлёт уведомления">
+              <Switch checked={form.traffic_enabled} onChange={(v) => set('traffic_enabled', v)} label="Следить за трафиком" />
+            </Row>
+            {form.traffic_enabled && (
+              <div className="srules">
+                <Row label="Снимать счётчики каждые">
+                  <Num value={form.traffic_poll_minutes} onChange={(v) => set('traffic_poll_minutes', v)} min={1} max={60} suffix="мин" />
+                </Row>
+                <Row label="Новый пользователь" hint="создан меньше N дней назад и сразу много качает">
+                  <span className="srow__pair">
+                    <Num value={form.traffic_new_days} onChange={(v) => set('traffic_new_days', v)} min={0} max={365} suffix="дн" />
+                    <Num value={form.traffic_new_day_gb} onChange={(v) => set('traffic_new_day_gb', v)} min={0} step={1} suffix="ГБ/сут" />
+                  </span>
+                </Row>
+                <Row label="Долгая закачка" hint="средняя скорость выше порога N опросов подряд — похоже на торрент">
+                  <span className="srow__pair">
+                    <Num value={form.traffic_rate_mbps} onChange={(v) => set('traffic_rate_mbps', v)} min={0} suffix="Мбит/с" />
+                    <Num value={form.traffic_rate_polls} onChange={(v) => set('traffic_rate_polls', v)} min={1} max={60} suffix="опр." />
+                  </span>
+                </Row>
+                <Row label="Много за час">
+                  <Num value={form.traffic_hour_gb} onChange={(v) => set('traffic_hour_gb', v)} min={0} suffix="ГБ" />
+                </Row>
+                <Row label="Много за сутки">
+                  <Num value={form.traffic_day_gb} onChange={(v) => set('traffic_day_gb', v)} min={0} suffix="ГБ" />
+                </Row>
+                <Row label="Резкий рост" hint="за сутки во столько раз больше обычного, но не меньше N ГБ">
+                  <span className="srow__pair">
+                    <Num value={form.traffic_spike_factor} onChange={(v) => set('traffic_spike_factor', v)} min={0} step={0.5} suffix="раз" />
+                    <Num value={form.traffic_spike_min_gb} onChange={(v) => set('traffic_spike_min_gb', v)} min={0} suffix="ГБ" />
+                  </span>
+                </Row>
+                <Row label="Повторять не чаще" hint="раньше — только если расход за сутки вырос вдвое">
+                  <Num value={form.traffic_cooldown_hours} onChange={(v) => set('traffic_cooldown_hours', v)} min={1} max={720} suffix="ч" />
+                </Row>
+                <Row label="Топ в ежедневном отчёте" hint="0 — не показывать">
+                  <Num value={form.traffic_summary_top} onChange={(v) => set('traffic_summary_top', v)} min={0} max={50} suffix="польз." />
+                </Row>
+                <p className="srules__hint">
+                  Порог 0 выключает отдельное правило. Обычный расход — медиана за 14 дней, поэтому «резкий рост»
+                  начинает работать через 3 дня после включения. Пользователя, которому много качать можно, отметьте
+                  «Не следить» на странице «Трафик».
+                </p>
+              </div>
+            )}
           </Section>
 
           <Section title="Система">

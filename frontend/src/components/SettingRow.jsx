@@ -1,8 +1,8 @@
 /** Строительные блоки страницы настроек: секция-карточка, строка «название — поле», компактные поля. */
 
-export function Section({ title, actions, children, className = '' }) {
+export function Section({ id, title, actions, children, className = '' }) {
   return (
-    <section className={`card sset ${className}`}>
+    <section id={id} className={`card sset ${className}`}>
       {(title || actions) && (
         <div className="sset__head">
           {title && <h2 className="sset__title">{title}</h2>}

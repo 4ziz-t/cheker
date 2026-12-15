@@ -8,6 +8,7 @@ import {
   IconLogout,
   IconServer,
   IconSettings,
+  IconTraffic,
   IconX,
 } from './Icons.jsx';
 import '../styles/layout.css';
@@ -16,6 +17,7 @@ const NAV = [
   { to: '/', label: 'Дашборд', icon: IconDashboard, end: true },
   { to: '/domains', label: 'Домены', icon: IconGlobe },
   { to: '/nodes', label: 'Ноды', icon: IconServer },
+  { to: '/traffic', label: 'Трафик', icon: IconTraffic },
   { to: '/events', label: 'События', icon: IconList },
   { to: '/settings', label: 'Настройки', icon: IconSettings },
 ];

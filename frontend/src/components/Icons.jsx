@@ -117,3 +117,5 @@ export const IconScan = make(
     <path d="M7 12h10" />
   </>,
 );
+
+export const IconTraffic = make(<path d="M3 17l5-5 4 4 8-9M15 7h5v5" />);

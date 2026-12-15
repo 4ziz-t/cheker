@@ -1,9 +1,10 @@
 """Клиент API панели Remnawave — ТОЛЬКО ЧТЕНИЕ.
 
 Cheker ничего не меняет в Remnawave: клиент умеет делать только GET-запросы
-(список нод и статистика скорости). Любой другой метод запрещён в _request.
+(список нод, статистика скорости, пользователи и их трафик). Любой другой метод запрещён в _request.
 """
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Any
 
 import httpx
@@ -140,3 +141,73 @@ class RemnawaveClient:
             if speeds:
                 return speeds
         return None
+
+    async def get_users(self, page_size: int = 500, max_pages: int = 200) -> list["RemnaUser"]:
+        """Все пользователи панели (постранично). Только чтение — для мониторинга трафика."""
+        users: list[RemnaUser] = []
+        start = 0
+        for _ in range(max_pages):
+            data = await self._request("GET", f"/api/users?size={page_size}&start={start}")
+            if isinstance(data, list):  # старые версии отдают список целиком
+                items, total = data, len(data)
+            elif isinstance(data, dict):
+                items = data.get("users") or []
+                total = _to_int(data.get("total"))
+            else:
+                raise RemnawaveError("Remnawave вернул неожиданный ответ на список пользователей")
+            users += [RemnaUser.from_api(u) for u in items if isinstance(u, dict) and u.get("uuid")]
+            if isinstance(data, list) or not items or len(items) < page_size:
+                break
+            start += len(items)
+            if total is not None and start >= total:
+                break
+        return users
+
+
+def _dt(v: Any) -> datetime | None:
+    """ISO-время из панели → naive UTC (как хранится в SQLite)."""
+    if not v or not isinstance(v, str):
+        return None
+    try:
+        dt = datetime.fromisoformat(v.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return dt.astimezone(timezone.utc).replace(tzinfo=None) if dt.tzinfo else dt
+
+
+@dataclass
+class RemnaUser:
+    uuid: str
+    username: str
+    status: str
+    telegram_id: str | None
+    created_at: datetime | None
+    first_connected_at: datetime | None
+    online_at: datetime | None
+    last_node_uuid: str | None
+    # накопленный трафик: lifetime (не сбрасывается), если панель его отдаёт, иначе used
+    traffic_bytes: int | None
+    lifetime: bool  # True — traffic_bytes это lifetimeUsedTrafficBytes
+
+    @classmethod
+    def from_api(cls, d: dict[str, Any]) -> "RemnaUser":
+        # Remnawave 2.x кладёт счётчики в userTraffic, 1.x — прямо в пользователя
+        t = d.get("userTraffic") if isinstance(d.get("userTraffic"), dict) else d
+        lifetime = _to_int(t.get("lifetimeUsedTrafficBytes"))
+        used = _to_int(t.get("usedTrafficBytes"))
+        node = t.get("lastConnectedNodeUuid")
+        if not node and isinstance(d.get("lastConnectedNode"), dict):
+            node = d["lastConnectedNode"].get("uuid")
+        tg = d.get("telegramId")
+        return cls(
+            uuid=str(d["uuid"]),
+            username=str(d.get("username") or d.get("shortUuid") or d["uuid"]),
+            status=str(d.get("status") or ""),
+            telegram_id=str(tg) if tg not in (None, "") else None,
+            created_at=_dt(d.get("createdAt")),
+            first_connected_at=_dt(t.get("firstConnectedAt")),
+            online_at=_dt(t.get("onlineAt")),
+            last_node_uuid=str(node) if node else None,
+            traffic_bytes=lifetime if lifetime is not None else used,
+            lifetime=lifetime is not None,
+        )

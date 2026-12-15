@@ -24,6 +24,7 @@ EVENT_TYPES: dict[str, str] = {
     "integration_error": "Ошибки API (Cloudflare, Remnawave, Red Atlas, Latency Lab, bschekbot)",
     "security": "Блокировка входа (подбор пароля)",
     "daily_summary": "Ежедневный отчёт по нодам",
+    "traffic_heavy": "Пользователь расходует много трафика",
 }
 
 DEFAULTS: dict[str, Any] = {
@@ -60,6 +61,19 @@ DEFAULTS: dict[str, Any] = {
     "t800_sweep_minutes": 5,           # T-800 проверяет все IP в базе каждые N минут (0 — выключено)
     "enabled_checkers": None,          # None → default_enabled() из реестра
     "checker_delay_ms": 1000,
+    # --- трафик пользователей Remnawave (порог 0 — правило выключено) ---
+    "traffic_enabled": True,           # главный выключатель модуля
+    "traffic_poll_minutes": 5,         # как часто снимать счётчики пользователей
+    "traffic_hour_gb": 10,             # больше N ГБ за последний час
+    "traffic_day_gb": 100,             # больше N ГБ за последние сутки
+    "traffic_new_days": 3,             # «новый» пользователь — создан меньше N дней назад
+    "traffic_new_day_gb": 30,          # …и уже потратил больше N ГБ за сутки
+    "traffic_spike_factor": 5,         # за сутки в N раз больше обычного расхода
+    "traffic_spike_min_gb": 20,        # …но не меньше N ГБ (чтобы 10 МБ → 100 МБ не считалось)
+    "traffic_rate_mbps": 50,           # средняя скорость выше N Мбит/с…
+    "traffic_rate_polls": 3,           # …несколько опросов подряд (долгая закачка, похоже на торрент)
+    "traffic_cooldown_hours": 24,      # по одному пользователю не чаще (повтор — если расход вырос вдвое)
+    "traffic_summary_top": 5,          # топ по расходу в ежедневном отчёте (0 — не показывать)
     # --- уведомления и прочее ---
     "daily_summary_enabled": True,
     "daily_summary_time": "07:00",

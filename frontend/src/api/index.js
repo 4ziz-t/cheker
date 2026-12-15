@@ -81,3 +81,15 @@ export const investigationsApi = {
   start: (domainId) => api.post(`/domains/${domainId}/investigate`),
   cancel: (id) => api.post(`/investigations/${id}/cancel`),
 };
+
+export const trafficApi = {
+  users: (params = {}) => {
+    const q = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '' && v !== false) q.set(k, v);
+    });
+    return api.get(`/traffic/users?${q.toString()}`);
+  },
+  mute: (uuid, muted) => api.put(`/traffic/users/${encodeURIComponent(uuid)}/mute`, { muted }),
+  poll: () => api.post('/traffic/poll'),
+};

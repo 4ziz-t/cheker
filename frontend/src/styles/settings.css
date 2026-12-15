@@ -733,3 +733,31 @@
     padding: 8px 14px;
   }
 }
+
+/* трафик пользователей: правила в две колонки */
+.srules {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+  border-top: 1px solid var(--border);
+}
+.srules .srow {
+  border-top: 0;
+  border-bottom: 1px solid var(--border);
+}
+.srow__pair {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.srules__hint {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 10px 16px 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+#traffic {
+  scroll-margin-top: 16px;
+}

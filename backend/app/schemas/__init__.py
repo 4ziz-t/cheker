@@ -271,6 +271,18 @@ class SettingsUpdate(BaseModel):
     bschek_dpi: str | None = Field(None, pattern=r"^(on|off|any)$")
     bschek_fail_percent: int | None = Field(None, ge=1, le=100)
     t800_fail_percent: int | None = Field(None, ge=1, le=100)
+    traffic_enabled: bool | None = None
+    traffic_poll_minutes: int | None = Field(None, ge=1, le=60)
+    traffic_hour_gb: float | None = Field(None, ge=0, le=10000)
+    traffic_day_gb: float | None = Field(None, ge=0, le=100000)
+    traffic_new_days: int | None = Field(None, ge=0, le=365)
+    traffic_new_day_gb: float | None = Field(None, ge=0, le=100000)
+    traffic_spike_factor: float | None = Field(None, ge=0, le=1000)
+    traffic_spike_min_gb: float | None = Field(None, ge=0, le=100000)
+    traffic_rate_mbps: float | None = Field(None, ge=0, le=100000)
+    traffic_rate_polls: int | None = Field(None, ge=1, le=60)
+    traffic_cooldown_hours: int | None = Field(None, ge=1, le=720)
+    traffic_summary_top: int | None = Field(None, ge=0, le=50)
     t800_sweep_minutes: int | None = Field(None, ge=0, le=1440)
     enabled_checkers: list[str] | None = None
     checker_delay_ms: int | None = Field(None, ge=0, le=60000)

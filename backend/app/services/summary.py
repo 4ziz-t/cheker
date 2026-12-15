@@ -122,6 +122,15 @@ async def build_summary(
             extra = f" · ❔ {st.unknown}" if st.unknown else ""
             lines.append(f"{mark} {who} — <code>{esc(d.name)}</code>: ✅ {st.ok} · ⛔ {st.banned}{extra}")
 
+    top_n = int(await settings_service.get(db, "traffic_summary_top") or 0)
+    if top_n and await settings_service.get(db, "traffic_enabled"):
+        from app.services.traffic_service import top_for_summary  # локально: без цикла импортов
+
+        top = await top_for_summary(db, top_n)
+        if top:
+            lines += ["", "📦 <b>Топ по трафику за сутки</b> (🚩 — сработало правило)"]
+            lines += top
+
     if save:
         await settings_service.set_state(db, ONE_ALIVE_KEY, [d.name for d, _ in one_alive])
         await db.commit()

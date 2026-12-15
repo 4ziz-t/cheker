@@ -5,5 +5,6 @@ from app.models.investigation import Investigation
 from app.models.node import Node
 from app.models.setting import Setting
 from app.models.speed_sample import SpeedSample
+from app.models.traffic import TrafficDay, TrafficHour, TrafficUser
 
-__all__ = ["Domain", "DomainIP", "Event", "Investigation", "Node", "Setting", "SpeedSample", "UserSession", "LoginAttempt"]
+__all__ = ["Domain", "DomainIP", "Event", "Investigation", "Node", "Setting", "SpeedSample", "TrafficDay", "TrafficHour", "TrafficUser", "UserSession", "LoginAttempt"]

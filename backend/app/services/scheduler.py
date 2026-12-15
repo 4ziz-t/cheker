@@ -1,4 +1,4 @@
-"""Фоновые задачи: опрос нод (скорость), проверки IP после падения скорости, T-800, сводка, очистка."""
+"""Фоновые задачи: опрос нод (скорость), проверки IP после падения скорости, T-800, трафик пользователей, сводка, очистка."""
 import asyncio
 import logging
 import time
@@ -20,6 +20,7 @@ from app.services.domain_service import (
 from app.services.node_service import poll_nodes
 from app.services.summary import send_summary
 from app.services.t800_sweep import t800_sweep
+from app.services.traffic_service import poll_traffic
 
 log = logging.getLogger(__name__)
 
@@ -35,6 +36,9 @@ class Scheduler:
         self.next_node_poll: float | None = None
         self._wake_t800 = asyncio.Event()
         self.next_t800_sweep: float | None = None
+        self._wake_traffic = asyncio.Event()
+        self.next_traffic_poll: float | None = None
+        self._traffic_force = False
 
     def start(self) -> None:
         self._tasks = [
@@ -45,6 +49,7 @@ class Scheduler:
         self._tasks.append(asyncio.create_task(self._nodes_loop(), name="nodes"))
         self._tasks.append(asyncio.create_task(self._dns_loop(), name="dns"))
         self._tasks.append(asyncio.create_task(self._t800_loop(), name="t800"))
+        self._tasks.append(asyncio.create_task(self._traffic_loop(), name="traffic"))
 
     async def stop(self) -> None:
         for t in self._tasks:
@@ -57,6 +62,7 @@ class Scheduler:
         self._wake_nodes.set()
         self._wake_dns.set()
         self._wake_t800.set()
+        self._wake_traffic.set()
         # резервные IP по сохранению настроек не трогаем — это дорого (лимиты источников)
 
     async def _sleep_or_wake(self, event: asyncio.Event, seconds: float) -> bool:
@@ -117,6 +123,38 @@ class Scheduler:
                 due = last_run + minutes * 60
             self.next_t800_sweep = due
             await self._sleep_or_wake(self._wake_t800, due - time.time())
+
+    def poll_traffic_now(self) -> None:
+        """Снять счётчики трафика пользователей сейчас (кнопка на странице «Трафик»)."""
+        self._traffic_force = True
+        self._wake_traffic.set()
+
+    async def _traffic_loop(self) -> None:
+        """Трафик пользователей Remnawave каждые N минут (Настройки → Мониторинг → Трафик; можно выключить)."""
+        await asyncio.sleep(25)
+        last_run = 0.0
+        while True:
+            async with SessionLocal() as db:
+                cfg = await settings_service.get_all(db)
+            if not cfg["traffic_enabled"] or not integrations.remnawave_configured():
+                self.next_traffic_poll = None
+                self._traffic_force = False
+                await self._sleep_or_wake(self._wake_traffic, 3600)
+                continue
+            interval = max(int(cfg["traffic_poll_minutes"] or 5), 1) * 60
+            due = last_run + interval
+            if time.time() >= due or self._traffic_force:
+                self._traffic_force = False
+                last_run = time.time()
+                try:
+                    res = await poll_traffic()
+                    if res.alerts:
+                        log.info("Трафик: пользователей %d, тревог %d", res.users, len(res.alerts))
+                except Exception:  # noqa: BLE001
+                    log.exception("Ошибка мониторинга трафика пользователей")
+                due = last_run + interval
+            self.next_traffic_poll = due
+            await self._sleep_or_wake(self._wake_traffic, due - time.time())
 
     def wake_investigations(self) -> None:
         self._wake_investigations.set()

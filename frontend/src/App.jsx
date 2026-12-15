@@ -10,6 +10,7 @@ import Events from './pages/Events.jsx';
 import Login from './pages/Login.jsx';
 import Nodes from './pages/Nodes.jsx';
 import Settings from './pages/Settings.jsx';
+import Traffic from './pages/Traffic.jsx';
 
 export default function App() {
   // null — проверяем, true/false — результат
@@ -52,6 +53,7 @@ export default function App() {
         <Route path="/domains" element={<Domains />} />
         <Route path="/domains/:id" element={<DomainDetail />} />
         <Route path="/nodes" element={<Nodes />} />
+        <Route path="/traffic" element={<Traffic />} />
         <Route path="/events" element={<Events />} />
         <Route path="/settings" element={<Settings onLogout={logout} />} />
         <Route path="*" element={<Navigate to="/" replace />} />

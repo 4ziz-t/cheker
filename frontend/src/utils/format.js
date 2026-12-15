@@ -115,6 +115,25 @@ export const INVESTIGATION_STATUS = {
   cancelled: { label: 'Отменена', tone: 'muted' },
 };
 
+/** байты → «12.3 ГБ» */
+export function formatBytes(n) {
+  if (n === null || n === undefined) return '—';
+  if (!n) return '0';
+  const units = [
+    ['ТБ', 1024 ** 4],
+    ['ГБ', 1024 ** 3],
+    ['МБ', 1024 ** 2],
+    ['КБ', 1024],
+  ];
+  for (const [unit, size] of units) {
+    if (n >= size) {
+      const v = n / size;
+      return `${v >= 100 ? v.toFixed(0) : v.toFixed(1)} ${unit}`;
+    }
+  }
+  return `${n} Б`;
+}
+
 /** байт/с → «12.3 Мбит/с» */
 export function formatSpeed(bps) {
   if (bps === null || bps === undefined) return '—';
