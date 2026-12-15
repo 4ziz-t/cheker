@@ -4,7 +4,6 @@ import {
   IconDashboard,
   IconDownload,
   IconGlobe,
-  IconList,
   IconLogout,
   IconServer,
   IconSettings,
@@ -18,7 +17,6 @@ const NAV = [
   { to: '/domains', label: 'Домены', icon: IconGlobe },
   { to: '/nodes', label: 'Ноды', icon: IconServer },
   { to: '/traffic', label: 'Трафик', icon: IconTraffic },
-  { to: '/events', label: 'События', icon: IconList },
   { to: '/settings', label: 'Настройки', icon: IconSettings },
 ];
 

@@ -1,5 +1,7 @@
 """Мониторинг трафика пользователей Remnawave: кто вдруг стал качать очень много.
 
+Следим только за активными пользователями (статус ACTIVE и подписка не истекла).
+
 Как считается:
   • раз в N минут забираем у панели накопленный счётчик каждого пользователя
     (lifetimeUsedTrafficBytes; если панель его не отдаёт — usedTrafficBytes);
@@ -278,15 +280,21 @@ async def poll_traffic() -> PollResult:
         poll_sec = max(int(cfg.get("traffic_poll_minutes") or 5), 1) * 60
         known = {u.uuid: u for u in (await db.execute(select(TrafficUser))).scalars().all()}
 
+        # следим только за активными: отключённые, с истёкшей подпиской или выбранным лимитом
+        # не показываются и не проверяются (уходят из базы так же, как удалённые из панели;
+        # после продления подписки первый опрос снова только запомнит счётчик)
+        fetched = len(remote)
+        remote = [r for r in remote if r.is_active(now_dt)]
+
         hour_add, day_add, regular = await _apply_counters(db, remote, known, now, poll_sec)
         res.active = len({uuid for uuid, _ in hour_add})
         await _upsert(db, TrafficHour, "hour", hour_add)
         await _upsert(db, TrafficDay, "day", day_add)
 
-        # пользователи, которых больше нет в панели
+        # пользователи, которых больше нет в панели или которые стали неактивными
         seen = {r.uuid for r in remote}
         gone = [uuid for uuid in known if uuid not in seen]
-        if gone and remote:
+        if gone and fetched:
             for i in range(0, len(gone), 500):
                 part = gone[i:i + 500]
                 await db.execute(delete(TrafficUser).where(TrafficUser.uuid.in_(part)))
@@ -375,7 +383,8 @@ async def poll_traffic() -> PollResult:
 def alert_message(a: Alert, poll_minutes: int) -> TgMessage:
     u = a.user
     head = "📈 <b>Расход трафика растёт</b>" if a.escalated else "🧲 <b>Пользователь качает много трафика</b>"
-    who = f"👤 <b>{esc(u.username)}</b>"
+    # <code> — в Telegram такой текст копируется одним нажатием
+    who = f"👤 <b><code>{esc(u.username)}</code></b>"
     if u.telegram_id:
         who += f" · TG <code>{esc(u.telegram_id)}</code>"
     lines = [head, "", who]
@@ -408,8 +417,12 @@ async def _notify(db: AsyncSession, alerts: list[Alert]) -> None:
     rest = alerts[MAX_ALERTS_PER_POLL:]
     if rest:
         names = ", ".join(a.user.username for a in rest[:30])
+        tg = (
+            f"🧲 <b>Большой расход ещё у {len(rest)} пользователей</b>\n"
+            + ", ".join(f"<code>{esc(a.user.username)}</code>" for a in rest[:30])
+        )
         await record(
-            db, "traffic_heavy", f"Большой расход ещё у {len(rest)} пользователей", names, level="warning",
+            db, "traffic_heavy", f"Большой расход ещё у {len(rest)} пользователей", names, level="warning", tg_text=tg,
         )
 
 
@@ -450,7 +463,9 @@ async def user_rows(
                 TrafficHour.user_uuid.in_(ids), TrafficHour.hour > cur_hour - 24
             )
         )).all():
-            spark[uuid][23 - (cur_hour - h)] = b
+            idx = 23 - (cur_hour - h)
+            if 0 <= idx < 24:  # часы сервера могли уйти назад — такие точки пропускаем
+                spark[uuid][idx] = b
         week_start = (date.fromisoformat(_local_day(now)) - timedelta(days=6)).isoformat()
         week = dict((await db.execute(
             select(TrafficDay.user_uuid, func.sum(TrafficDay.bytes)).where(
@@ -501,6 +516,6 @@ async def top_for_summary(db: AsyncSession, n: int) -> list[str]:
         select(TrafficUser).where(TrafficUser.bytes_24h > 0).order_by(TrafficUser.bytes_24h.desc()).limit(n)
     )).scalars().all()
     return [
-        f"   {i}. {esc(u.username)} — <b>{fmt_bytes(u.bytes_24h)}</b>" + (" 🚩" if u.flag else "") + (" 🔕" if u.muted else "")
+        f"   {i}. <code>{esc(u.username)}</code> — <b>{fmt_bytes(u.bytes_24h)}</b>" + (" 🚩" if u.flag else "") + (" 🔕" if u.muted else "")
         for i, u in enumerate(users, 1)
     ]

@@ -182,12 +182,22 @@ class RemnaUser:
     status: str
     telegram_id: str | None
     created_at: datetime | None
+    expire_at: datetime | None
     first_connected_at: datetime | None
     online_at: datetime | None
     last_node_uuid: str | None
     # накопленный трафик: lifetime (не сбрасывается), если панель его отдаёт, иначе used
     traffic_bytes: int | None
     lifetime: bool  # True — traffic_bytes это lifetimeUsedTrafficBytes
+
+    def is_active(self, now: datetime) -> bool:
+        """Подписка действует: статус ACTIVE и срок не истёк (now — naive UTC).
+
+        DISABLED (отключён), EXPIRED (подписка кончилась), LIMITED (выбран лимит трафика) — не активны.
+        """
+        if self.status.upper() != "ACTIVE":
+            return False
+        return self.expire_at is None or self.expire_at > now
 
     @classmethod
     def from_api(cls, d: dict[str, Any]) -> "RemnaUser":
@@ -205,6 +215,7 @@ class RemnaUser:
             status=str(d.get("status") or ""),
             telegram_id=str(tg) if tg not in (None, "") else None,
             created_at=_dt(d.get("createdAt")),
+            expire_at=_dt(d.get("expireAt")),
             first_connected_at=_dt(t.get("firstConnectedAt")),
             online_at=_dt(t.get("onlineAt")),
             last_node_uuid=str(node) if node else None,

@@ -178,68 +178,81 @@ export default function Settings({ onLogout }) {
       {tab === 'integrations' && <IntegrationsPanel onChanged={loadCheckerStatus} />}
 
       {tab === 'monitoring' && (
-        <div className="sgrid">
-          <Section title="Скорость нод">
-            <Row label="Скорость упала на" hint="от нормы — и начинается проверка IP">
-              <Num value={form.speed_drop_percent} onChange={(v) => set('speed_drop_percent', v)} min={10} max={100} suffix="%" />
-            </Row>
-            <Row label="Норма — средняя за">
-              <Num value={form.speed_baseline_hours} onChange={(v) => set('speed_baseline_hours', v)} min={1} max={48} suffix="ч" />
-            </Row>
-            <Row label="Текущая — средняя за">
-              <Num value={form.speed_window_minutes} onChange={(v) => set('speed_window_minutes', v)} min={1} max={60} suffix="мин" />
-            </Row>
-            <Row label="Падение держится" hint="0 — проверять сразу">
-              <Num value={form.speed_confirm_minutes} onChange={(v) => set('speed_confirm_minutes', v)} min={0} max={240} suffix="мин" />
-            </Row>
-            <Row label="Не следить, если норма ниже" hint="на пустых нодах скорость скачет">
-              <Num value={form.speed_min_baseline_mbps} onChange={(v) => set('speed_min_baseline_mbps', v)} min={0} step={0.1} suffix="Мбит/с" />
-            </Row>
-          </Section>
+        <>
+          <div className="sgrid">
+            <Section title="Скорость нод">
+              <Row label="Скорость упала на" hint="от нормы — и начинается проверка IP">
+                <Num value={form.speed_drop_percent} onChange={(v) => set('speed_drop_percent', v)} min={10} max={100} suffix="%" />
+              </Row>
+              <Row label="Норма — средняя за">
+                <Num value={form.speed_baseline_hours} onChange={(v) => set('speed_baseline_hours', v)} min={1} max={48} suffix="ч" />
+              </Row>
+              <Row label="Текущая — средняя за">
+                <Num value={form.speed_window_minutes} onChange={(v) => set('speed_window_minutes', v)} min={1} max={60} suffix="мин" />
+              </Row>
+              <Row label="Падение держится" hint="0 — проверять сразу">
+                <Num value={form.speed_confirm_minutes} onChange={(v) => set('speed_confirm_minutes', v)} min={0} max={240} suffix="мин" />
+              </Row>
+              <Row label="Не следить, если норма ниже" hint="на пустых нодах скорость скачет">
+                <Num value={form.speed_min_baseline_mbps} onChange={(v) => set('speed_min_baseline_mbps', v)} min={0} step={0.1} suffix="Мбит/с" />
+              </Row>
+            </Section>
 
-          <Section title="Ноды Remnawave">
-            <Row label="Опрос нод каждые">
-              <Num value={form.node_poll_interval_seconds} onChange={(v) => set('node_poll_interval_seconds', v)} min={10} max={3600} suffix="сек" />
-            </Row>
-            <Row label="«Нода недоступна» через" hint="короткие отвалы не в счёт">
-              <Num value={form.node_offline_alert_minutes} onChange={(v) => set('node_offline_alert_minutes', v)} min={1} max={1440} suffix="мин" />
-            </Row>
-            <Row label="Повторять, пока недоступна" hint="0 — одно уведомление">
-              <Num value={form.node_offline_repeat_minutes} onChange={(v) => set('node_offline_repeat_minutes', v)} min={0} max={1440} suffix="мин" />
-            </Row>
-            <Row label="«Снова на связи» после">
-              <Num value={form.node_offline_confirm_polls} onChange={(v) => set('node_offline_confirm_polls', v)} min={1} max={60} suffix="опросов" />
-            </Row>
-            <Row label="Добавлять адреса нод в «Домены»" hint="новые ноды появятся и сразу проверятся">
-              <Switch checked={form.auto_import_nodes} onChange={(v) => set('auto_import_nodes', v)} />
-            </Row>
-          </Section>
+            <Section title="Ноды Remnawave">
+              <Row label="Опрос нод каждые">
+                <Num value={form.node_poll_interval_seconds} onChange={(v) => set('node_poll_interval_seconds', v)} min={10} max={3600} suffix="сек" />
+              </Row>
+              <Row label="«Нода недоступна» через" hint="короткие отвалы не в счёт">
+                <Num value={form.node_offline_alert_minutes} onChange={(v) => set('node_offline_alert_minutes', v)} min={1} max={1440} suffix="мин" />
+              </Row>
+              <Row label="Повторять, пока недоступна" hint="0 — одно уведомление">
+                <Num value={form.node_offline_repeat_minutes} onChange={(v) => set('node_offline_repeat_minutes', v)} min={0} max={1440} suffix="мин" />
+              </Row>
+              <Row label="«Снова на связи» после">
+                <Num value={form.node_offline_confirm_polls} onChange={(v) => set('node_offline_confirm_polls', v)} min={1} max={60} suffix="опросов" />
+              </Row>
+              <Row label="Добавлять адреса нод в «Домены»" hint="новые ноды появятся и сразу проверятся">
+                <Switch checked={form.auto_import_nodes} onChange={(v) => set('auto_import_nodes', v)} />
+              </Row>
+            </Section>
 
-          <Section title="Трафик встал">
-            <Row label="Если за" hint="0 — не следить">
-              <Num value={form.no_traffic_minutes} onChange={(v) => set('no_traffic_minutes', v)} min={0} max={60} suffix="мин" />
-            </Row>
-            <Row label="прошло меньше" hint="проверка IP сразу, без ожидания">
-              <Num value={form.no_traffic_mb} onChange={(v) => set('no_traffic_mb', v)} min={0} max={10000} suffix="МБ" />
-            </Row>
-          </Section>
+            <Section title="Трафик встал">
+              <Row label="Если за" hint="0 — не следить">
+                <Num value={form.no_traffic_minutes} onChange={(v) => set('no_traffic_minutes', v)} min={0} max={60} suffix="мин" />
+              </Row>
+              <Row label="прошло меньше" hint="проверка IP сразу, без ожидания">
+                <Num value={form.no_traffic_mb} onChange={(v) => set('no_traffic_mb', v)} min={0} max={10000} suffix="МБ" />
+              </Row>
+            </Section>
 
-          <Section title="IP и автосмена">
-            <Row label="Автосмена IP" hint="при бане менять A-запись на живой IP">
-              <Switch checked={form.auto_switch_enabled} onChange={(v) => set('auto_switch_enabled', v)} />
-            </Row>
-            <Row label="Пауза после «не в бане»" hint="после бана и смены — без паузы">
-              <Num value={form.investigation_cooldown_minutes} onChange={(v) => set('investigation_cooldown_minutes', v)} min={0} max={10080} suffix="мин" />
-            </Row>
-            <Row label="Сверять A-записи с DNS" hint="увидит IP, сменённый у хостера">
-              <Num value={form.dns_refresh_minutes} onChange={(v) => set('dns_refresh_minutes', v)} min={1} max={1440} suffix="мин" />
-            </Row>
-          </Section>
+            <Section title="IP и автосмена">
+              <Row label="Автосмена IP" hint="при бане менять A-запись на живой IP">
+                <Switch checked={form.auto_switch_enabled} onChange={(v) => set('auto_switch_enabled', v)} />
+              </Row>
+              <Row label="Пауза после «не в бане»" hint="после бана и смены — без паузы">
+                <Num value={form.investigation_cooldown_minutes} onChange={(v) => set('investigation_cooldown_minutes', v)} min={0} max={10080} suffix="мин" />
+              </Row>
+              <Row label="Сверять A-записи с DNS" hint="увидит IP, сменённый у хостера">
+                <Num value={form.dns_refresh_minutes} onChange={(v) => set('dns_refresh_minutes', v)} min={1} max={1440} suffix="мин" />
+              </Row>
+            </Section>
 
+            <Section title="Система">
+              <Row label="Хранить события">
+                <Num value={form.events_retention_days} onChange={(v) => set('events_retention_days', v)} min={1} max={3650} suffix="дней" />
+              </Row>
+              <Row label="Часовой пояс">
+                <span className="srow__value">{status?.timezone || '—'}</span>
+              </Row>
+              <Row label="Пароль входа">
+                <span className="srow__value mono">.env → APP_PASSWORD</span>
+              </Row>
+            </Section>
+          </div>
           <Section
             id="traffic"
             title="Трафик пользователей"
-            className="sset--span"
+            className="sset--solo"
             actions={
               <Link to="/traffic" className="btn btn--sm btn--ghost">
                 Открыть
@@ -292,19 +305,7 @@ export default function Settings({ onLogout }) {
               </div>
             )}
           </Section>
-
-          <Section title="Система">
-            <Row label="Хранить события">
-              <Num value={form.events_retention_days} onChange={(v) => set('events_retention_days', v)} min={1} max={3650} suffix="дней" />
-            </Row>
-            <Row label="Часовой пояс">
-              <span className="srow__value">{status?.timezone || '—'}</span>
-            </Row>
-            <Row label="Пароль входа">
-              <span className="srow__value mono">.env → APP_PASSWORD</span>
-            </Row>
-          </Section>
-        </div>
+        </>
       )}
 
       {tab === 'sources' && (

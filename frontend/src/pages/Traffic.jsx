@@ -42,7 +42,6 @@ function UserRow({ u, highlight, onMute, busy }) {
         <div className="trow__name">
           <b>{u.username}</b>
           {u.is_new && <span className="tchip tchip--info">новый</span>}
-          {u.status && u.status !== 'ACTIVE' && <span className="tchip">{u.status.toLowerCase()}</span>}
           {u.muted && <span className="tchip">не следим</span>}
         </div>
         <div className="trow__meta muted small">
@@ -162,7 +161,7 @@ export default function Traffic() {
   const subtitle = useMemo(() => {
     if (!st) return '';
     if (!st.enabled) return 'Мониторинг выключен';
-    const parts = [`Пользователей: ${data.total}`];
+    const parts = [`Активных пользователей: ${data.total}`];
     parts.push(st.last_poll_at ? `обновлено ${formatRelative(st.last_poll_at)}` : 'ещё не опрашивали');
     return parts.join(' · ');
   }, [st, data]);
