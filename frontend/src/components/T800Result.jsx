@@ -11,7 +11,7 @@ const STATUS = {
 
 const POINT = {
   ok: { tone: 'ok', label: 'открывается' },
-  fail: { tone: 'bad', label: 'не открывается' },
+  fail: { tone: 'bad', label: 'в бане' },
   none: { tone: 'muted', label: 'нет ответа' },
   error: { tone: 'muted', label: 'ошибка API' },
 };
@@ -21,8 +21,9 @@ export function t800Status(d) {
 }
 
 function Point({ p }) {
-  const st = POINT[p.state] || POINT.none;
   const control = p.kind === 'control';
+  // Европа — контрольная точка: там «не открывается» значит, что сервер может не работать, а не бан
+  const st = control && p.state === 'fail' ? { tone: 'bad', label: 'не открывается' } : POINT[p.state] || POINT.none;
   return (
     <li className={`atlas-point atlas-point--${st.tone}`}>
       <span className={`atlas-point__region ${control ? 't800-region--eu' : ''}`}>{control ? 'EU' : 'LOC'}</span>
@@ -106,7 +107,9 @@ export default function T800Result({ d, compact = false }) {
               ? 'значит, сам сервер работает'
               : d.europe_alive
                 ? 'сервер отвечает, дальше SSH режется'
-                : 'сервер может не работать'}
+                : europe?.state === 'fail'
+                  ? 'сервер может не работать'
+                  : 'из Европы проверить не удалось'}
           </span>
         </div>
         <div className="atlas-stat">

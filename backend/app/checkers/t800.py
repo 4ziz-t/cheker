@@ -22,6 +22,7 @@
   • из Европы не открывается и из локаций тоже → это не бан, а неработающий сервер
     (ошибка, в итог не засчитывается);
   • из Европы порт закрыт / не SSH → судить нельзя;
+  • из Европы проверить не удалось (ошибка сети на этом сервере) → контроля нет, судим только по локациям;
   • иначе бан, если не открывается t800_fail_percent % ответивших локаций и больше
     (100 — из всех, 50 — из половины, 1 — хотя бы из одной).
 Порт всегда 22 — порт сервиса из настроек домена для T-800 не используется.
@@ -246,6 +247,13 @@ class T800Checker(BaseChecker):
                     self.name, None, details=details,
                     error="SSH не отвечает ни из ваших локаций, ни из Европы — похоже, не работает сам сервер",
                 )
+        elif europe["state"] == NONE and europe.get("status") == "error" and failing:
+            # проблема с сетью на самом этом сервере (например, Network is unreachable) — о целевом IP
+            # это ничего не говорит; контрольной точки нет, решают ваши локации
+            details["status"] = "blocked"
+            details["europe_unavailable"] = True
+            details["verdict"] = "SSH не открывается из ваших локаций (из Европы проверить не удалось)"
+            return CheckResult(self.name, True, details=details)
         elif europe["state"] == NONE and failing:
             details["status"] = "unknown"
             return CheckResult(
