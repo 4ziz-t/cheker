@@ -17,9 +17,13 @@ const SECTIONS = {
   },
 };
 
+// бот для трафика необязателен: незаданные поля берутся у основного бота
+const FALLBACK_GROUP = 'telegram_traffic';
+
 /** Настроена ли интеграция: для T-800 — хотя бы одна локация с URL. */
 function isConfigured(group, fields) {
   if (group === 't800') return fields.some((f) => f.key.endsWith('url') && f.is_set);
+  if (group === FALLBACK_GROUP) return fields.some((f) => f.is_set);
   return fields.every((f) => f.is_set || OPTIONAL.includes(f.key));
 }
 
@@ -64,7 +68,10 @@ function IntegrationCard({ group, title, fields, onSaved }) {
   };
 
   const renderField = (f) => {
-    const src = SOURCE_LABEL[f.source];
+    const src =
+      group === FALLBACK_GROUP && f.source === 'none'
+        ? { text: 'как у основного бота', tone: 'muted' }
+        : SOURCE_LABEL[f.source];
     const value = draft[f.key];
     return (
       <label key={f.key} className="field">
@@ -103,7 +110,13 @@ function IntegrationCard({ group, title, fields, onSaved }) {
     <section className={`card panel integration ${sections ? 'integration--wide' : ''}`}>
       <div className="panel__head">
         <h2 className="panel__title">{title}</h2>
-        {configured ? <Badge tone="ok">Настроено</Badge> : <Badge tone="warn">Не настроено</Badge>}
+        {configured ? (
+          <Badge tone="ok">Настроено</Badge>
+        ) : group === FALLBACK_GROUP ? (
+          <Badge tone="muted">Основной бот</Badge>
+        ) : (
+          <Badge tone="warn">Не настроено</Badge>
+        )}
       </div>
 
       {sections ? (

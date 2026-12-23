@@ -4,7 +4,7 @@ Cheker ничего не меняет в Remnawave: клиент умеет де
 (список нод, статистика скорости, пользователи и их трафик). Любой другой метод запрещён в _request.
 """
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any
 
 import httpx
@@ -17,6 +17,13 @@ class RemnawaveError(Exception):
     pass
 
 
+def _to_float(v: Any) -> float | None:
+    try:
+        return float(v) if v is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
 def _to_int(v: Any) -> int | None:
     try:
         return int(float(v)) if v is not None else None
@@ -26,6 +33,8 @@ def _to_int(v: Any) -> int | None:
 
 # эндпоинты «скорости в реальном времени» в разных версиях панели
 REALTIME_PATHS = ("/api/bandwidth-stats/nodes/realtime", "/api/nodes/usage/realtime")
+
+USAGE_USERS_LIMIT = 1_000_000  # статистика ноды нужна по всем пользователям, а не по топ-100
 
 
 @dataclass
@@ -42,10 +51,14 @@ class RemnaNode:
     xray_version: str | None
     last_status_message: str | None
     traffic_used_bytes: int | None = None
+    # коэффициент потребления: на него панель умножает трафик ноды в счётчиках пользователей
+    consumption_multiplier: float = 1.0
     position: int = 0  # порядок в панели Remnawave (viewPosition, иначе — порядок в ответе)
 
     @classmethod
     def from_api(cls, d: dict[str, Any]) -> "RemnaNode":
+        multiplier = _to_float(d.get("consumptionMultiplier"))
+        versions = d.get("versions") if isinstance(d.get("versions"), dict) else {}  # новые версии панели
         return cls(
             uuid=d["uuid"],
             name=d.get("name") or "",
@@ -56,9 +69,10 @@ class RemnaNode:
             is_disabled=bool(d.get("isDisabled")),
             is_connecting=bool(d.get("isConnecting")),
             users_online=d.get("usersOnline"),
-            xray_version=d.get("xrayVersion"),
+            xray_version=d.get("xrayVersion") or versions.get("xray"),
             last_status_message=d.get("lastStatusMessage"),
             traffic_used_bytes=_to_int(d.get("trafficUsedBytes")),
+            consumption_multiplier=1.0 if multiplier is None else multiplier,
             position=_to_int(d.get("viewPosition")) or 0,
         )
 
@@ -142,6 +156,36 @@ class RemnawaveClient:
                 return speeds
         return None
 
+    async def get_node_users_usage(self, node_uuid: str, start: date, end: date) -> dict[str, int]:
+        """Реальный трафик пользователей через ноду за дни [start, end] (UTC): {username: байт}.
+
+        Это та же статистика, что в карточке пользователя в панели, — без коэффициента потребления.
+        """
+        paths = (
+            # Remnawave 2.5+
+            f"/api/bandwidth-stats/nodes/{node_uuid}/users?start={start}&end={end}&topUsersLimit={USAGE_USERS_LIMIT}",
+            # Remnawave до 2.5
+            f"/api/nodes/usage/{node_uuid}/users/range?start={start}T00:00:00.000Z&end={end}T23:59:59.999Z",
+        )
+        error: RemnawaveError | None = None
+        for path in paths:
+            try:
+                data = await self._request("GET", path)
+                items = data.get("topUsers") if isinstance(data, dict) else data
+                if not isinstance(items, list):
+                    raise RemnawaveError("Remnawave вернул неожиданный ответ на трафик пользователей ноды")
+            except RemnawaveError as e:
+                error = error or e
+                continue
+            usage: dict[str, int] = {}
+            for it in items:
+                total = _to_int(it.get("total")) if isinstance(it, dict) else None
+                if total and it.get("username"):
+                    name = str(it["username"])
+                    usage[name] = usage.get(name, 0) + total  # старые версии отдают строку на каждый день
+            return usage
+        raise error
+
     async def get_users(self, page_size: int = 500, max_pages: int = 200) -> list["RemnaUser"]:
         """Все пользователи панели (постранично). Только чтение — для мониторинга трафика."""
         users: list[RemnaUser] = []
@@ -155,7 +199,7 @@ class RemnawaveClient:
                 total = _to_int(data.get("total"))
             else:
                 raise RemnawaveError("Remnawave вернул неожиданный ответ на список пользователей")
-            users += [RemnaUser.from_api(u) for u in items if isinstance(u, dict) and u.get("uuid")]
+            users += [RemnaUser.from_api(u) for u in items if isinstance(u, dict) and _user_key(u)]
             if isinstance(data, list) or not items or len(items) < page_size:
                 break
             start += len(items)
@@ -175,9 +219,15 @@ def _dt(v: Any) -> datetime | None:
     return dt.astimezone(timezone.utc).replace(tzinfo=None) if dt.tzinfo else dt
 
 
+def _user_key(d: dict[str, Any]) -> str | None:
+    """Идентификатор пользователя: uuid (Remnawave до 3.0) или числовой id (3.x, где uuid больше нет)."""
+    v = d.get("uuid") or d.get("id")
+    return str(v) if v else None
+
+
 @dataclass
 class RemnaUser:
-    uuid: str
+    uuid: str  # в Remnawave 3.x — числовой id строкой, см. _user_key
     username: str
     status: str
     telegram_id: str | None
@@ -210,8 +260,8 @@ class RemnaUser:
             node = d["lastConnectedNode"].get("uuid")
         tg = d.get("telegramId")
         return cls(
-            uuid=str(d["uuid"]),
-            username=str(d.get("username") or d.get("shortUuid") or d["uuid"]),
+            uuid=_user_key(d),
+            username=str(d.get("username") or d.get("shortUuid") or _user_key(d)),
             status=str(d.get("status") or ""),
             telegram_id=str(tg) if tg not in (None, "") else None,
             created_at=_dt(d.get("createdAt")),

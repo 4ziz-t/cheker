@@ -5,7 +5,7 @@
 """
 from datetime import datetime
 
-from sqlalchemy import BigInteger, Boolean, DateTime, Float, Index, Integer, String
+from sqlalchemy import JSON, BigInteger, Boolean, DateTime, Float, Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -14,7 +14,7 @@ from app.core.database import Base
 class TrafficUser(Base):
     __tablename__ = "traffic_users"
 
-    uuid: Mapped[str] = mapped_column(String(64), primary_key=True)
+    uuid: Mapped[str] = mapped_column(String(64), primary_key=True)  # в Remnawave 3.x — числовой id
     username: Mapped[str] = mapped_column(String(255), default="")
     status: Mapped[str] = mapped_column(String(32), default="")
     telegram_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
@@ -41,6 +41,17 @@ class TrafficUser(Base):
     last_alert_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     last_alert_bytes: Mapped[int | None] = mapped_column(BigInteger, nullable=True)  # расход за сутки в момент тревоги
     muted: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")  # «не следить»
+
+
+class TrafficNode(Base):
+    """Последний снимок реального трафика пользователей через ноду с коэффициентом потребления меньше 1."""
+
+    __tablename__ = "traffic_nodes"
+
+    node_uuid: Mapped[str] = mapped_column(String(64), primary_key=True)
+    day: Mapped[str] = mapped_column(String(10))    # сутки снимка, UTC — так их считает Remnawave
+    ts: Mapped[float] = mapped_column(Float)        # когда снят
+    totals: Mapped[dict] = mapped_column(JSON)      # {username: байт за эти сутки}
 
 
 class TrafficHour(Base):

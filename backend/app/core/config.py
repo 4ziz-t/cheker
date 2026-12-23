@@ -40,6 +40,9 @@ class Settings(BaseSettings):
     # --- Telegram ---
     telegram_bot_token: str = ""
     telegram_chat_id: str = ""
+    # отдельный бот и получатели для уведомлений о трафике (пусто — как у основного)
+    telegram_traffic_bot_token: str = ""
+    telegram_traffic_chat_id: str = ""
     telegram_api_url: str = "https://api.telegram.org"
 
     # --- Чекеры ---

@@ -20,9 +20,17 @@ def esc(text: object) -> str:
     return html.escape(str(text), quote=False)
 
 
-def chat_ids() -> list[str]:
-    """Все получатели: chat id через запятую, пробел или с новой строки."""
-    raw = integrations.get("telegram_chat_id")
+def bot_token(traffic: bool = False) -> str:
+    """Токен бота; для уведомлений о трафике — отдельного, а если он не указан — основного."""
+    return (traffic and integrations.get("telegram_traffic_bot_token")) or integrations.get("telegram_bot_token")
+
+
+def chat_ids(traffic: bool = False) -> list[str]:
+    """Все получатели: chat id через запятую, пробел или с новой строки.
+
+    Для уведомлений о трафике — отдельные, а если они не указаны — основные.
+    """
+    raw = (traffic and integrations.get("telegram_traffic_chat_id")) or integrations.get("telegram_chat_id")
     ids: list[str] = []
     for part in re.split(r"[,;\s]+", raw or ""):
         part = part.strip()
@@ -80,18 +88,21 @@ def _split(text: str, limit: int = 3900) -> list[str]:
 
 
 async def send_message(
-    text: str, client: httpx.AsyncClient | None = None, button: tuple[str, str] | None = None
+    text: str, client: httpx.AsyncClient | None = None, button: tuple[str, str] | None = None,
+    traffic: bool = False,
 ) -> int:
     """Отправляет сообщение всем получателям. Возвращает, скольким дошло.
+
+    traffic — уведомление о трафике: через отдельного бота, если он указан.
 
     Если хоть одному не дошло — TelegramError с подробностями (остальным всё равно отправлено).
     """
     s = get_settings()
-    ids = chat_ids()
-    if not integrations.get("telegram_bot_token") or not ids:
+    token, ids = bot_token(traffic), chat_ids(traffic)
+    if not token or not ids:
         raise TelegramError("Telegram не настроен: укажите токен бота и chat id в Настройках")
     client = client or get_http()
-    url = f"{s.telegram_api_url.rstrip('/')}/bot{integrations.get('telegram_bot_token')}/sendMessage"
+    url = f"{s.telegram_api_url.rstrip('/')}/bot{token}/sendMessage"
 
     failed = []
     parts = _split(text)

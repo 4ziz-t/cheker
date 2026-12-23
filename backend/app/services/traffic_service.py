@@ -5,6 +5,9 @@
 Как считается:
   • раз в N минут забираем у панели накопленный счётчик каждого пользователя
     (lifetimeUsedTrafficBytes; если панель его не отдаёт — usedTrafficBytes);
+  • панель умножает этот счётчик на коэффициент потребления ноды: при 0 трафик в него не попадает совсем.
+    Поэтому по нодам с коэффициентом меньше 1 берём реальный трафик из подробной статистики панели
+    и добавляем недостающую часть;
   • прирост с прошлого опроса раскладываем по часам (и суткам), которые он покрывает —
     так перерыв в опросах не превращается в «всплеск за 5 минут»;
   • счётчик уменьшился — значит, его сбросили: считаем прирост с нуля;
@@ -22,22 +25,23 @@
 за сутки вырос вдвое с прошлого уведомления. Пользователя можно заглушить («не следить»).
 Cheker ничего не меняет в Remnawave — решение (лимит, блокировка) остаётся за админом.
 """
+import asyncio
 import logging
 import statistics
 import time
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import SessionLocal
 from app.core.timeutils import local_tz, utcnow
-from app.integrations.remnawave import RemnaUser, RemnawaveClient, RemnawaveError
+from app.integrations.remnawave import RemnaNode, RemnaUser, RemnawaveClient, RemnawaveError
 from app.integrations.telegram import esc
-from app.models import Node, TrafficDay, TrafficHour, TrafficUser
+from app.models import Node, TrafficDay, TrafficHour, TrafficNode, TrafficUser
 from app.services import settings_service
 from app.services.events import errors, record
 from app.services.notices import TgMessage, panel_url
@@ -196,8 +200,104 @@ def should_alert(u: TrafficUser, now_dt: datetime, cooldown_hours: int) -> tuple
     return False, False
 
 
+def usage_delta(prev: dict[str, int], closed: dict[str, int], today: dict[str, int], same_day: bool) -> dict[str, int]:
+    """Прирост по пользователям с прошлого снимка ноды.
+
+    prev — итоги за сутки прошлого снимка, today — за текущие сутки,
+    closed — за сутки от прошлого снимка до вчера включительно (если с тех пор сменились сутки).
+    """
+    res: dict[str, int] = {}
+    for name in today.keys() | closed.keys():
+        cur, before = today.get(name, 0), prev.get(name, 0)
+        base = cur if same_day else closed.get(name, 0)
+        delta = base - before if base >= before else base  # уменьшился — статистику в панели очистили
+        if not same_day:
+            delta += cur
+        if delta > 0:
+            res[name] = delta
+    return res
+
+
+# username → [(с какого момента, сколько байт не попало в счётчик пользователя)]
+Uncounted = dict[str, list[tuple[float, int]]]
+
+
+async def _uncounted_traffic(db: AsyncSession, client: RemnawaveClient) -> tuple[Uncounted, str | None]:
+    """Трафик, который панель не засчитала пользователям из-за коэффициента ноды меньше 1.
+
+    Возвращает (трафик, ошибка). Нода, по которой статистику получить не удалось, свой прошлый снимок
+    сохраняет — недостающее доберётся при следующем опросе.
+    """
+    extra: Uncounted = {}
+    try:
+        nodes = [n for n in await client.get_nodes() if n.consumption_multiplier < 1]
+    except RemnawaveError as e:
+        return extra, str(e)
+
+    snaps = {s.node_uuid: s for s in (await db.execute(select(TrafficNode))).scalars().all()}
+    # коэффициент вернули к обычному или ноду удалили — снимок больше не нужен
+    current = {n.uuid for n in nodes}
+    for uuid, s in snaps.items():
+        if uuid not in current:
+            await db.delete(s)
+
+    limit = asyncio.Semaphore(4)
+
+    async def fetch(n: RemnaNode) -> tuple[float, date, dict[str, int], dict[str, int]]:
+        async with limit:
+            ts = time.time()
+            today = datetime.fromtimestamp(ts, timezone.utc).date()
+            s = snaps.get(n.uuid)
+            closed: dict[str, int] = {}
+            if s and s.day < today.isoformat() and ts - s.ts <= MAX_GAP_SEC:
+                closed = await client.get_node_users_usage(
+                    n.uuid, date.fromisoformat(s.day), today - timedelta(days=1)
+                )
+            return ts, today, closed, await client.get_node_users_usage(n.uuid, today, today)
+
+    failed: list[str] = []
+    for n, r in zip(nodes, await asyncio.gather(*(fetch(n) for n in nodes), return_exceptions=True)):
+        if isinstance(r, RemnawaveError):
+            failed.append(f"{n.name}: {r}")
+            continue
+        if isinstance(r, BaseException):
+            raise r
+        ts, today, closed, totals = r
+        s = snaps.get(n.uuid)
+        if s is None:  # первый снимок — только запоминаем
+            db.add(TrafficNode(node_uuid=n.uuid, day=today.isoformat(), ts=ts, totals=totals))
+            continue
+        if 0 < ts - s.ts <= MAX_GAP_SEC:
+            share = 1 - max(n.consumption_multiplier, 0)
+            for name, b in usage_delta(s.totals, closed, totals, s.day == today.isoformat()).items():
+                extra.setdefault(name, []).append((s.ts, int(b * share)))
+        s.day, s.ts, s.totals = today.isoformat(), ts, totals
+    return extra, "; ".join(failed) or None
+
+
+async def _adopt_new_ids(db: AsyncSession, remote: list[RemnaUser]) -> None:
+    """Панель обновили до Remnawave 3.x: вместо uuid у пользователей числовой id.
+
+    Переносим накопленное (счётчик, историю, «не следить») на новый id по имени — оно в панели уникально.
+    """
+    ids = {r.username[:255]: r.uuid for r in remote if r.uuid.isdigit()}
+    if not ids:
+        return
+    rows = (await db.execute(select(TrafficUser.uuid, TrafficUser.username))).all()
+    known = {uuid for uuid, _ in rows}
+    for old, username in rows:
+        new = ids.get(username)
+        if old.isdigit() or new is None or new in known:
+            continue
+        known.add(new)
+        await db.execute(update(TrafficUser).where(TrafficUser.uuid == old).values(uuid=new))
+        for model in (TrafficHour, TrafficDay):
+            await db.execute(update(model).where(model.user_uuid == old).values(user_uuid=new))
+
+
 async def _apply_counters(
-    db: AsyncSession, remote: list[RemnaUser], known: dict[str, TrafficUser], now: float, poll_sec: float
+    db: AsyncSession, remote: list[RemnaUser], known: dict[str, TrafficUser], now: float, poll_sec: float,
+    uncounted: Uncounted,
 ) -> tuple[dict[tuple[str, int], float], dict[tuple[str, str], float], set[str]]:
     """Обновить пользователей и посчитать прирост.
 
@@ -232,19 +332,20 @@ async def _apply_counters(
             u.rate_strikes = 0
             continue
         delta = cur - prev if cur >= prev else cur  # уменьшился — счётчик сбросили, считаем с нуля
-        u.rate_bps = int(delta / dt)
+        # (начало отрезка, байт): счётчик пользователя и то, что в него не попало из-за коэффициента нод
+        parts = [(prev_ts, delta), *uncounted.get(r.username, [])]
+        u.rate_bps = int(sum(b / max(now - start, 1) for start, b in parts))
         # скорость оцениваем только на обычном интервале (после долгого перерыва это средняя за часы)
         if dt <= poll_sec * 2.5:
             regular.add(u.uuid)
         else:
             u.rate_strikes = 0
-        if delta <= 0:
-            continue
-        hours, days = spread(prev_ts, now, delta)
-        for h, v in hours.items():
-            hour_add[(u.uuid, h)] = hour_add.get((u.uuid, h), 0) + v
-        for d, v in days.items():
-            day_add[(u.uuid, d)] = day_add.get((u.uuid, d), 0) + v
+        for start, b in parts:
+            hours, days = spread(start, now, b)
+            for h, v in hours.items():
+                hour_add[(u.uuid, h)] = hour_add.get((u.uuid, h), 0) + v
+            for d, v in days.items():
+                day_add[(u.uuid, d)] = day_add.get((u.uuid, d), 0) + v
     return hour_add, day_add, regular
 
 
@@ -265,8 +366,9 @@ async def poll_traffic() -> PollResult:
     res = PollResult()
     async with SessionLocal() as db:
         cfg = await settings_service.get_all(db)
+        client = RemnawaveClient()
         try:
-            remote = await RemnawaveClient().get_users()
+            remote = await client.get_users()
         except RemnawaveError as e:
             res.error = str(e)
             await errors.report(db, "remnawave_users", "Remnawave (трафик пользователей)", str(e))
@@ -275,9 +377,14 @@ async def poll_traffic() -> PollResult:
             return res
         await errors.resolve(db, "remnawave_users", "Remnawave (трафик пользователей)")
 
+        uncounted, usage_error = await _uncounted_traffic(db, client)
+        if usage_error:
+            usage_error = f"трафик нод с коэффициентом меньше 1 сейчас не учтён — {usage_error}"
+
         now = time.time()
         now_dt = utcnow()
         poll_sec = max(int(cfg.get("traffic_poll_minutes") or 5), 1) * 60
+        await _adopt_new_ids(db, remote)
         known = {u.uuid: u for u in (await db.execute(select(TrafficUser))).scalars().all()}
 
         # следим только за активными: отключённые, с истёкшей подпиской или выбранным лимитом
@@ -286,7 +393,7 @@ async def poll_traffic() -> PollResult:
         fetched = len(remote)
         remote = [r for r in remote if r.is_active(now_dt)]
 
-        hour_add, day_add, regular = await _apply_counters(db, remote, known, now, poll_sec)
+        hour_add, day_add, regular = await _apply_counters(db, remote, known, now, poll_sec, uncounted)
         res.active = len({uuid for uuid, _ in hour_add})
         await _upsert(db, TrafficHour, "hour", hour_add)
         await _upsert(db, TrafficDay, "day", day_add)
@@ -373,9 +480,13 @@ async def poll_traffic() -> PollResult:
 
         res.users = len(known)
         await settings_service.set_state(db, "traffic_last_poll", now)
-        await settings_service.set_state(db, "traffic_last_error", None)
+        await settings_service.set_state(db, "traffic_last_error", usage_error)
         await db.commit()
 
+        if usage_error:
+            await errors.report(db, "remnawave_node_usage", "Remnawave (трафик по нодам)", usage_error)
+        else:
+            await errors.resolve(db, "remnawave_node_usage", "Remnawave (трафик по нодам)")
         await _notify(db, res.alerts)
     return res
 

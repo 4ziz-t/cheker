@@ -142,6 +142,12 @@ async def test_integration(group: str):
         if group == "telegram":
             n = await telegram.send_message("✅ <b>Тестовое уведомление</b>\nCheker на связи.")
             return {"ok": True, "message": f"Отправлено получателям: {n}"}
+        if group == "telegram_traffic":
+            n = await telegram.send_message(
+                "✅ <b>Тестовое уведомление</b>\nСюда будут приходить уведомления о трафике.", traffic=True
+            )
+            own = bool(integrations.get("telegram_traffic_bot_token"))
+            return {"ok": True, "message": f"Отправлено через {'отдельного' if own else 'основного'} бота, получателям: {n}"}
         if group in ("latencylab", "bschek", "t800"):
             msg = await all_checkers()[group](get_http()).status()
             ok = bool(msg) and not msg.startswith((

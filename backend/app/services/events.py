@@ -10,6 +10,8 @@ from app.services import settings_service
 
 log = logging.getLogger(__name__)
 
+TRAFFIC_EVENTS = {"traffic_heavy"}  # уходят в отдельного бота для трафика, если он указан
+
 LEVEL_EMOJI = {"info": "ℹ️", "success": "✅", "warning": "⚠️", "error": "🚨"}
 
 
@@ -37,7 +39,9 @@ async def record(
             text = tg_text or f"{emoji or LEVEL_EMOJI.get(level, '')} <b>{esc(title)}</b>\n{esc(message)}".strip()
             try:
                 # кнопка под сообщением (например «Открыть ноду»), если текст её несёт
-                await telegram.send_message(text, button=getattr(tg_text, "button", None))
+                await telegram.send_message(
+                    text, button=getattr(tg_text, "button", None), traffic=type in TRAFFIC_EVENTS
+                )
             except telegram.TelegramError as e:
                 log.warning("Не удалось отправить уведомление: %s", e)
     return ev
